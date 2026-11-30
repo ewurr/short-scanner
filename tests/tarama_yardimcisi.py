@@ -251,6 +251,12 @@ def olay_rolu_ihlalleri(kok: Path = KOK, izinli_altlar=IZINLI_ALTLAR, uzantilar=
 # dizine eklenecek her dosyaya acikti, acik adlara daraltildi). Genel `IZINLI_ALTLAR` muafiyeti (`data/`, `analysis/00_veri_denetimi/`)
 # bu desene UYGULANMAZ. Sinir: adi parcalayip `importlib` ile kurulan bir erisim yakalanmaz.
 SKALER_REFERANS_DESENI = r"skaler_referans"
+# P2c-2 (kararlar S1, S4): dogrulanmis referans kaynaklarini ve dizi izini yalnizca `data/dizi.py`, modulun kendisi ve
+# esitlik betigi anar; `events/`, `study/` ve diger analiz kodu anamaz. Genel `IZINLI_ALTLAR` muafiyeti UYGULANMAZ.
+REFERANS_KAYNAGI_DESENI = (r"referans_kaynagi|referans_kaynaklari|\breferans_modulu\b|referans_imza|dizi_onayi_dogrula"
+                           r"|_REFERANS_GIZLI|\bReferans(Kosul|Karar)Kaynagi\b|\bDiziIzi\b")
+REFERANS_KAYNAGI_IZINLI_DOSYALAR = frozenset({"data/referans_kaynagi.py", "data/dizi.py",
+                                              "analysis/00_veri_denetimi/esitlik_dizi.py"})
 SKALER_REFERANS_UZANTILARI = (".py", ".ipynb", ".pyw")
 SKALER_REFERANS_IZINLI_DOSYALAR = frozenset({
     "data/_skaler_referans.py",
@@ -258,6 +264,10 @@ SKALER_REFERANS_IZINLI_DOSYALAR = frozenset({
     "analysis/00_veri_denetimi/esitlik_ornegi_sec.py",
     # RESULTS §14.48: seri kurucularinin gercek veri deger esitligi (performans 2b-1).
     "analysis/00_veri_denetimi/esitlik_seri.py",
+    # P2c-2: dizinin dogrulanmis referans kaynaklari (referansi YUKLEMEZ; `tests/test_p2c2_referans_kaynagi.py` AST ile
+    # sinar) ve gercek veri dizi esitligi betigi.
+    "data/referans_kaynagi.py",
+    "analysis/00_veri_denetimi/esitlik_dizi.py",
 })
 
 
@@ -273,6 +283,19 @@ def skaler_referans_ihlalleri(kok: Path = KOK) -> list[str]:
     for yol in sorted(y for u in SKALER_REFERANS_UZANTILARI for y in kok.rglob(f"*{u}")):
         goreli = yol.relative_to(kok).as_posix()
         if skaler_referans_istisnasi(goreli):
+            continue
+        if derli.search(_oku(yol)):
+            bulunan.append(goreli)
+    return bulunan
+
+
+def referans_kaynagi_ihlalleri(kok: Path = KOK) -> list[str]:
+    """Istisnalar (`tests/`, `REFERANS_KAYNAGI_IZINLI_DOSYALAR`) disinda referans kaynagini ya da izi anan dosyalar."""
+    derli = re.compile(REFERANS_KAYNAGI_DESENI)
+    bulunan = []
+    for yol in sorted(y for u in SKALER_REFERANS_UZANTILARI for y in kok.rglob(f"*{u}")):
+        goreli = yol.relative_to(kok).as_posix()
+        if goreli.startswith("tests/") or goreli in REFERANS_KAYNAGI_IZINLI_DOSYALAR:
             continue
         if derli.search(_oku(yol)):
             bulunan.append(goreli)

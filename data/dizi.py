@@ -83,6 +83,7 @@ import pandas as pd
 import config
 from data import pencere as pencere_modulu
 from data import pozisyon as pozisyon_modulu
+from data import referans_kaynagi as referans_modulu
 from data import sinyal as sinyal_modulu
 from data import split as split_modulu
 
@@ -242,7 +243,7 @@ def _olay_dogrula(pozisyon, *, hipotez: str, yapilandirma_kimligi: str, t, capa)
     dizi kurallarindan gecen bir bar da ancak KAPININ onayiyla olay olur ve o onay baska bir
     barin, baska bir rolun ya da baska bir yapilandirmanin onayi olamaz.
     """
-    pozisyon_modulu.onay_dogrula(pozisyon)      # imzasiz / elle kurulmus nesne burada duser
+    referans_modulu.dizi_onayi_dogrula(pozisyon)   # imzasiz / elle kurulmus nesne burada duser (P2c-2: iki imza alani)
     if pozisyon.rol != "olay":
         raise ValueError(f"dizi yalnizca 'olay' rolundeki onayi olay sayar; verilen rol {pozisyon.rol!r} "
                          "(on-kayit §6 rev.11: kontrol ve olay roller ayridir).")
@@ -261,7 +262,7 @@ def _olay_dogrula(pozisyon, *, hipotez: str, yapilandirma_kimligi: str, t, capa)
                          "olay sayar).")
 
 
-def _kaynak_denetimi(kosul, karar, *, beklenen: tuple) -> None:
+def _kaynak_denetimi(kosul, karar, *, beklenen: tuple) -> str | None:
     """`kosul` ve `karar` cagrilabilirlerinin GIRDI denetimi (P2c-1; tasarim 6.1, kararlar A1, A2 ve 2026-11-25 A2
     karari). Yuruyusten once, bir kez:
       - `pozisyon.KosulKaynagi` / `pozisyon.KararKaynagi` ise imzasi (`pozisyon.kaynak_dogrula`) ve KIMLIGI dizinin
@@ -269,24 +270,38 @@ def _kaynak_denetimi(kosul, karar, *, beklenen: tuple) -> None:
       - Kaynak degilse YALNIZCA pytest testi icinde kabul edilir (`split._pytest_testi()`; `pozisyon._test_onayi` ile
         ayni dikis; dizi kurallarini lambda kosullarla sinayan testler bu yolu kullanir). Pytest disinda, kume ne olursa
         olsun (onay kumesinde acik onay kosusu olsa bile; kararlar A1) `TypeError`.
+      - Iki kaynak AYNI AILEDEN olmalidir (P2c-2): kapi ailesi ya da, yalnizca KESIF'te, dogrulanmis referans ailesi
+        (`data.referans_kaynagi`). Karisik cift `TypeError`.
+    Doner: "kapi" / "referans"; en az biri keyfi cagrilabilirse (yalnizca pytest) `None`.
     Bulgu neydi (kararlar A2 envanteri): `karar`in CIKTISI denetleniyordu (`_olay_dogrula`), cagrilabilirin kendisi
     denetlenmiyordu; keyfi bir `karar` `OlayOlusmaz` firlatarak olay dusurebilir, keyfi bir `kosul` dizi durumunu (H1
     izlemesi, H3 dizisi, bekleme) kaydirabilirdi. Tarama testi yalnizca dikkatsiz kullanimi yakalar; bu denetim kodda."""
-    for ad, nesne, sinif in (("kosul", kosul, pozisyon_modulu.KosulKaynagi),
-                             ("karar", karar, pozisyon_modulu.KararKaynagi)):
-        if type(nesne) is sinif:
-            pozisyon_modulu.kaynak_dogrula(nesne)
+    aileler = (
+        ("kapi", pozisyon_modulu.KosulKaynagi, pozisyon_modulu.KararKaynagi, pozisyon_modulu.kaynak_dogrula),
+        ("referans", referans_modulu.ReferansKosulKaynagi, referans_modulu.ReferansKararKaynagi,
+         referans_modulu.referans_kaynagi_dogrula),
+    )
+    bulunan = []
+    for sira, (ad, nesne) in enumerate((("kosul", kosul), ("karar", karar))):
+        aile = next((a for a in aileler if type(nesne) is a[1 + sira]), None)
+        beklenen_sinif = aileler[0][1 + sira].__name__
+        if aile is not None:
+            aile[3](nesne)
             if nesne.kimlik != beklenen:
                 raise ValueError(f"olay_dizisi: `{ad}` kaynaginin kimligi {nesne.kimlik}, dizinin kimligi {beklenen}. "
                                  "Bekleme yapilandirma basina isler ve her yapilandirma kendi olay dizisini uretir "
                                  "(on-kayit §5 rev.11).")
-            continue
-        if isinstance(nesne, (pozisyon_modulu.KosulKaynagi, pozisyon_modulu.KararKaynagi)):
-            raise TypeError(f"olay_dizisi: `{ad}` {sinif.__name__} olmali; verilen {type(nesne).__name__} (kosul ve "
+        elif isinstance(nesne, pozisyon_modulu._Kaynak):
+            raise TypeError(f"olay_dizisi: `{ad}` {beklenen_sinif} olmali; verilen {type(nesne).__name__} (kosul ve "
                             "karar kaynaklari yer degistiremez).")
-        if split_modulu._pytest_testi() is None:
-            raise TypeError(f"olay_dizisi: `{ad}` {sinif.__name__} olmali (`pozisyon.{ad}_kaynagi`); verilen "
+        elif split_modulu._pytest_testi() is None:
+            raise TypeError(f"olay_dizisi: `{ad}` {beklenen_sinif} olmali (`pozisyon.{ad}_kaynagi`); verilen "
                             f"{type(nesne).__name__}. Keyfi cagrilabilir yalnizca pytest testinde kabul edilir (P2c-1).")
+        bulunan.append(None if aile is None else aile[0])
+    if None not in bulunan and bulunan[0] != bulunan[1]:
+        raise TypeError(f"olay_dizisi: `kosul` ({bulunan[0]}) ve `karar` ({bulunan[1]}) ayni aileden olmali (P2c-2: kapi "
+                        "ve referans kaynaklari bir dizide karisamaz).")
+    return None if None in bulunan else bulunan[0]
 
 
 def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int, kosul, karar,
