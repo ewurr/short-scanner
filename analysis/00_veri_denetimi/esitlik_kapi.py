@@ -531,7 +531,7 @@ class AgacTemizDegil(SystemExit):
     """Kesif kaydi calisma agacini temiz bulmadi; esitlik kosusu commit edilmis agacta yapilir."""
 
 
-def kos(semboller, ayar: dict, isci: int, ara_dizin: Path | None = None):
+def kos(semboller, ayar: dict, isci: int, ara_dizin: Path | None = None, *, isi=None, bos=None, sutunlar=None):
     """Kesif kosusu icinde, surec havuzuyla. (satirlar, kesif kaydi alanlari listesi).
 
     Agac temizligi `KesifKaydi.agac_temiz`ten okunur (S-28, S-29, D-C7): betik ikinci bir uygulama tasimaz. Deger True
@@ -540,7 +540,13 @@ def kos(semboller, ayar: dict, isci: int, ara_dizin: Path | None = None):
     `ara_dizin` verilirse her biten sembolun satirlari oraya yazilir (`<sembol>.json`: satirlar, HEAD, ayar) ve sonraki
     kosu ayni HEAD ve ayni ayarla kaydi olan sembolleri atlar (kesilen kosunun kaldigi yerden devami). Farkli HEAD ya da
     ayarla yazilmis ara kayit hata verir; karisik sonuc birlestirilmez. Her kosunun kesif kaydi `kayitlar.jsonl`ye
-    eklenir ve cikti kayit dosyasina hepsi yazilir."""
+    eklenir ve cikti kayit dosyasina hepsi yazilir.
+
+    `isi`, `bos`, `sutunlar` (P2c-2): dizi esitligi betigi (`esitlik_dizi.py`) ayni kosucuyu kendi sembol isi, bos
+    satiri ve sutunlariyla kullanir; verilmezse bu betiginkiler."""
+    isi = _guvenli_sembol_isi if isi is None else isi
+    bos = _bos_satir if bos is None else bos
+    sutunlar = SUTUNLAR if sutunlar is None else sutunlar
     satirlar = []
     with split_modulu.kesif_kosusu() as kayit:
         alanlar = kayit.alanlar()
@@ -568,7 +574,7 @@ def kos(semboller, ayar: dict, isci: int, ara_dizin: Path | None = None):
 
         if isci <= 1:
             for s in kalan:
-                sonuc = _guvenli_sembol_isi(s, ayar)
+                sonuc = isi(s, ayar)
                 kaydet(s, sonuc)
                 satirlar += sonuc
                 print(f"bitti: {s}", file=sys.stderr, flush=True)
@@ -576,14 +582,14 @@ def kos(semboller, ayar: dict, isci: int, ara_dizin: Path | None = None):
             baglam = multiprocessing.get_context("spawn")
             with concurrent.futures.ProcessPoolExecutor(max_workers=isci, mp_context=baglam,
                                                         max_tasks_per_child=1) as havuz:
-                isler = {havuz.submit(_guvenli_sembol_isi, s, ayar): s for s in kalan}
+                isler = {havuz.submit(isi, s, ayar): s for s in kalan}
                 for is_ in concurrent.futures.as_completed(isler):
                     sembol = isler[is_]
                     try:
                         sonuc = is_.result()
                         kaydet(sembol, sonuc)
                     except Exception as hata:  # noqa: BLE001 - yalnizca sinif adi
-                        sonuc = [_bos_satir(sembol, -1, "", "", "HATA") | {"hata": type(hata).__name__}]
+                        sonuc = [bos(sembol, -1, "", "", "HATA") | {"hata": type(hata).__name__}]
                     satirlar += sonuc
                     print(f"bitti: {sembol}", file=sys.stderr, flush=True)
     kayitlar = [kayit.alanlar()]
@@ -591,7 +597,7 @@ def kos(semboller, ayar: dict, isci: int, ara_dizin: Path | None = None):
         with (ara_dizin / "kayitlar.jsonl").open("a", encoding="utf-8") as d:
             d.write(json.dumps(kayit.alanlar(), default=str) + "\n")
         kayitlar = [json.loads(x) for x in (ara_dizin / "kayitlar.jsonl").read_text(encoding="utf-8").splitlines() if x]
-    tablo = pd.DataFrame(satirlar).reindex(columns=SUTUNLAR)
+    tablo = pd.DataFrame(satirlar).reindex(columns=sutunlar)
     tablo = tablo.sort_values(["sembol", "donem_no", "hipotez", "yapilandirma", "rol"], kind="stable")
     return tablo.reset_index(drop=True), kayitlar
 
