@@ -68,7 +68,8 @@ girebiliyordu. Artik her donus su dort noktada denetlenir (`_olay_dogrula`):
      sayar" (on-kayit §5 H1 madde 4) kuralini denetlenebilir kilar.
 Denetim `pozisyon` modulunu import eder ama kapiyi CAGIRMAZ: cagri hala cagirandan gelir.
 
-Modul veri yuklemez ve kapiyi kendisi cagirmaz. Kapi ve kosul degerlendirmesi cagiran tarafindan
+Modul kapiyi kendisi cagirmaz; yalnizca girdi denetiminde hipotez izgarasini ve donem kaydini `pozisyon`
+uzerinden okur (P2c-2, D-C2). Kapi ve kosul degerlendirmesi cagiran tarafindan
 iki cagrilabilirle verilir; boylece dizi kurallari veriden bagimsiz sinanabilir. Getiri
 hesaplamaz.
 """
@@ -304,6 +305,27 @@ def _kaynak_denetimi(kosul, karar, *, beklenen: tuple) -> str | None:
     return None if None in bulunan else bulunan[0]
 
 
+def _izgara_denetimi(ad: str, indeks: pd.DatetimeIndex, donem_bas, donem_son, *, kume: str, sembol: str,
+                     donem_no: int) -> None:
+    """Imzali kaynaklarda `zamanlar` hipotez izgarasinin (`pozisyon.hipotez_izgarasi_barlari`) TAMAMI, donem sinirlari da
+    evren tablosunun kaydi (`pozisyon.donem_kaydi`) olmalidir (P2c-2; denetci D-C2 (P2c-1)). Degilse `ValueError`.
+
+    Bulgu neydi: kaynaklar imzaliydi ama cagiran izgaranin bir alt kumesini (ör. onceden uygunlukla suzulmus barlari) ya
+    da baska sinirlari verebiliyordu; bekleme, izleme ve "ilk gun" sessizce kayardi. Keyfi cagrilabilirle (yalnizca
+    pytest) kosan dizide uygulanmaz: o testler yapay izgaralarla yalnizca dizi kurallarini sinar."""
+    tablo_bas, tablo_son, _ = pozisyon_modulu.donem_kaydi(sembol, donem_no)
+    if donem_bas != tablo_bas or donem_son != tablo_son:
+        raise ValueError(f"olay_dizisi: donem sinirlari evren tablosununkiyle ayni olmali ({sembol}, donem {donem_no}; "
+                         "on-kayit §2 'Listeleme donemi').")
+    izgara = pozisyon_modulu.hipotez_izgarasi_barlari(ad, kume=kume, sembol=sembol, donem_no=donem_no)
+    ayni = len(indeks) == len(izgara) and bool((indeks.tz_convert("UTC") == izgara.tz_convert("UTC")).all()
+                                               if len(izgara) else True)
+    if not ayni:
+        raise ValueError(f"olay_dizisi: `zamanlar` hipotez izgarasinin tamami olmali (`pozisyon.hipotez_izgarasi_barlari`; "
+                         f"{ad}, {sembol}, donem {donem_no}); eksik, fazla ya da kaymis bar dizi durumunu kaydirirdi "
+                         "(on-kayit §5; RESULTS §14.47).")
+
+
 def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int, kosul, karar,
                 sembol: str, kume: str, donem_no: int, donem_baslangic, donem_bitis) -> DiziSonucu:
     """Bir (sembol, donem, kume, yapilandirma) dizisinde olaylari sirayla bulur (on-kayit §5 rev.11).
@@ -329,8 +351,9 @@ def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int
     madde (a): "Izleme penceresi donem ve kume icinde kalir; bir olayin dayandigi butun barlar
     ayni donem ve kumede olmalidir."
 
-    Sinirlarin KAYNAGI F2'nin yukumlulugudur (evren tablosu; RESULTS §14.31): bu modul saf
-    kaldigi icin tabloyu kendisi okumaz, ama aldigi sinirlarla barlari denetler.
+    Sinirlarin KAYNAGI evren tablosudur (RESULTS §14.31). Imzali kaynaklarda `zamanlar`in hipotez
+    izgarasinin tamami ve sinirlarin tablo kaydi oldugu denetlenir (`_izgara_denetimi`, P2c-2, D-C2);
+    keyfi cagrilabilirle (yalnizca pytest) kosan dizide yalnizca aldigi sinirlarla barlar denetlenir.
 
     `kosul(t, capa)`: o barda hipotezin §5 kosullari saglandi mi? `True` / `False` / `None`
     (deger hesaplanamadi, §2 "Tamlik sarti"). H1'de `capa=None` cagrisi PUMP kosulunu, `capa=p`
@@ -366,7 +389,7 @@ def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int
         raise TypeError(f"olay_dizisi: `donem_no` negatif olmayan tamsayi olmali; verilen {donem_no!r} "
                         "(on-kayit §2 'Listeleme donemi').")
     # Kosul ve karar kaynaklarinin girdi denetimi (P2c-1): yuruyusten once; yuruyusun kendisi degismez.
-    _kaynak_denetimi(kosul, karar, beklenen=(ad, kimlik, kume, sembol, donem_no))
+    aile = _kaynak_denetimi(kosul, karar, beklenen=(ad, kimlik, kume, sembol, donem_no))
     # Donem ve kume sinirlari: butun barlar icinde olmali (P-C3). Kume araligi kume ADINDAN
     # okunur (cagiran serbest sinir vermez; `pozisyon.kume_sinirlari` ile ayni yol).
     donem_bas = pencere_modulu.utc_zamani(donem_baslangic, "donem_baslangic")
@@ -374,6 +397,8 @@ def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int
     if pencere_modulu.sonra(donem_bas, donem_son):
         raise ValueError(f"olay_dizisi: donem_baslangic ({donem_bas}) donem_bitisten ({donem_son}) sonra "
                          "olamaz (on-kayit §2 'Listeleme donemi').")
+    if aile is not None:
+        _izgara_denetimi(ad, indeks, donem_bas, donem_son, kume=kume, sembol=sembol, donem_no=donem_no)
     kume_bas, kume_son = pozisyon_modulu.kume_sinirlari(kume)
     for t in indeks:
         if not pencere_modulu.donem_ici_mi(t, bar, donem_baslangic=donem_bas, donem_bitis=donem_son):

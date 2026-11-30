@@ -214,8 +214,10 @@ def test_A1_A2_pytest_disinda_kaynak_olmayan_kosul_ve_karar_TypeError(dunya_d, m
         _dizi(h, y, kimlik, kosul=kk, karar=_iki_argumanli_karar(h, y, kimlik))
     with pytest.raises(TypeError, match="karar"):
         _dizi(h, y, kimlik, kosul=kk, karar=pozisyon.olay_karari)
-    # Gercek kaynaklarla dikis olmadan da kosar.
-    assert isinstance(_dizi(h, y, kimlik, zamanlar=_izgara(h, kimlik)[:300]), dizi.DiziSonucu)
+    # Gercek kaynaklarla dikis olmadan da kosar (izgaranin tamamiyla); izgaranin dilimi reddedilir (P2c-2, D-C2).
+    assert isinstance(_dizi(h, y, kimlik), dizi.DiziSonucu)
+    with pytest.raises(ValueError, match="izgara"):
+        _dizi(h, y, kimlik, zamanlar=_izgara(h, kimlik)[:300])
 
 
 def test_A1_onay_kumesinde_acik_kosu_olsa_bile_keyfi_cagrilabilir_TypeError(tmp_path, monkeypatch):
@@ -238,7 +240,9 @@ def test_A1_onay_kumesinde_acik_kosu_olsa_bile_keyfi_cagrilabilir_TypeError(tmp_
             dizi.olay_dizisi(h, y, izgara, "4h", kosul=lambda t, capa: False, karar=kr, **ortak)
         with pytest.raises(TypeError, match="karar"):
             dizi.olay_dizisi(h, y, izgara, "4h", kosul=kk, karar=lambda t, capa: None, **ortak)
-        sonuc = dizi.olay_dizisi(h, y, izgara[:200], "4h", kosul=kk, karar=kr, **ortak)
+        with pytest.raises(ValueError, match="izgara"):          # P2c-2, D-C2: izgaranin dilimi reddedilir
+            dizi.olay_dizisi(h, y, izgara[:200], "4h", kosul=kk, karar=kr, **ortak)
+        sonuc = dizi.olay_dizisi(h, y, izgara, "4h", kosul=kk, karar=kr, **ortak)
         assert isinstance(sonuc, dizi.DiziSonucu)
 
 

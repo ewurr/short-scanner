@@ -838,12 +838,7 @@ def test_dizi_donem_no_tamsayi_disi_turde_kimlik_esitligiyle_kabul_edilmez(dunya
         _dizi_cagir(h, y, kimlik, kk, kr, _izgara(h, kimlik)[:50], donem_no=donem_no)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "S-P2c1-4: `olay_dizisi` `sembol` icin yalnizca `isinstance(str)` ister (kapi `type(sembol) is str` ister); "
-    "`__eq__`i her zaman True donen bir `str` alt sinifi kaynak kimligi denetimini (`nesne.kimlik != beklenen`, "
-    "demet esitligi) ve `uclu != dizi_kimligi` denetimini gecirir: dizi BASKA bir sembol adi bildirerek kosar. "
-    "Gercek olaylar kaynaktan geldigi icin dogrudan hesap sizintisi yok; denetimin degeri dusuyor. ULASIM: KASITLI "
-    "kod bicimi (ozel str alt sinifi). Oneri: xfail olarak kayitta kalir; ucuz kapatma: `type(sembol) is str`."))
+# S-P2c1-4 KAPANDI (P2c-2, D-C2): dizinin izgara denetimi `donem_kaydi(sembol, ...)`yi cagirir; o tam `str` ister.
 def test_dizi_yalan_soyleyen_str_alt_sinifini_sembol_olarak_kabul_etmemeli(dunya_s):
     class YalanSembol(str):
         def __eq__(self, diger):
@@ -858,7 +853,7 @@ def test_dizi_yalan_soyleyen_str_alt_sinifini_sembol_olarak_kabul_etmemeli(dunya
     h, y = "H2", _y("H2")
     kk, kr = _kaynaklar(h, kimlik)
     with pytest.raises((TypeError, ValueError)):
-        _dizi_cagir(h, y, kimlik, kk, kr, _izgara(h, kimlik)[:120], sembol=YalanSembol("BASKAUSDT"))
+        _dizi_cagir(h, y, kimlik, kk, kr, _izgara(h, kimlik), sembol=YalanSembol("BASKAUSDT"))
 
 
 @pytest.mark.parametrize("hipotez", ["H2", "H3"])
@@ -868,7 +863,7 @@ def test_dizi_esdeger_tipli_yapilandirma_ayni_sonucu_verir(dunya_s, hipotez):
     kimlik, _ = dunya_s
     y = _y(hipotez)
     kk, kr = _kaynaklar(hipotez, kimlik, y)
-    z = _izgara(hipotez, kimlik)[:200]
+    z = _izgara(hipotez, kimlik)          # P2c-2, D-C2: gercek kaynakla izgaranin tamami
     adlar = sinyal.PARAMETRELER[hipotez]
     temel = _ozet(_dizi_cagir(hipotez, y, kimlik, kk, kr, z))
     for v in ({p: float(y[p]) for p in adlar}, {p: np.float64(y[p]) for p in adlar}, tuple(y[p] for p in adlar)):
