@@ -579,18 +579,11 @@ def test_tarama_imzali_nesneler_analiz_kodunda_kurulamaz(tmp_path):
     from tarama_yardimcisi import CIKIS_KAPI_DISI_DESENI, ihlaller
 
     (tmp_path / "study").mkdir()
-    ornekler = {"a.py": "pozisyon.K2BitDizisi(g, k)
-", "b.py": "SembolOlaylari(g)
-", "c.py": "x = KumeOlaylari (g)
-",
-                "d.py": "d._K2BitDizisi__bitler
-", "e.py": "olay_kumesi._KUME_GIZLI
-"}
+    ornekler = {"a.py": "pozisyon.K2BitDizisi(g, k)\n", "b.py": "SembolOlaylari(g)\n", "c.py": "x = KumeOlaylari (g)\n",
+                "d.py": "d._K2BitDizisi__bitler\n", "e.py": "olay_kumesi._KUME_GIZLI\n"}
     for ad, metin in ornekler.items():
         (tmp_path / "study" / ad).write_text(metin, encoding="utf-8")
-    (tmp_path / "study" / "iyi.py").write_text("d = pozisyon.k2_bit_dizisi(h, y)
-k = olay_kumesi.kume_olaylari(x)
-",
+    (tmp_path / "study" / "iyi.py").write_text("d = pozisyon.k2_bit_dizisi(h, y)\nk = olay_kumesi.kume_olaylari(x)\n",
                                                encoding="utf-8")
     assert ihlaller(CIKIS_KAPI_DISI_DESENI, kok=tmp_path) == [f"study/{a}" for a in sorted(ornekler)]
     assert ihlaller(CIKIS_KAPI_DISI_DESENI) == []
