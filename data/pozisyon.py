@@ -1506,7 +1506,161 @@ def kapi_serisi(hipotez, yapilandirma, rol, *, kume, sembol, donem_no, capa=None
     return _seri_bellekten(anahtar, kur)
 
 
-# --- K2 bit dizisi ve ornekleme adayi (G9; bu turda yalnizca uretilir ve sinanir, kullanimi P2c) ----------------------
+# --- Kumenin sembolleri ve donemleri (P2c-2; tasarim 3.2) ---------------------------------------------------------------
+
+def kume_donemleri(kume) -> MappingProxyType:
+    """sembol -> kumeyle KESISEN listeleme donemleri (artan): kumenin gruplarina ait ve en az bir boyle donemi olan BUTUN
+    evren sembolleri (on-kayit §2 "Listeleme donemi", §3 "Coin bolmesi"; haric tutulan semboller tabloda yoktur). Yalnizca
+    tablo okur, bar okumaz."""
+    kume_baslangic, kume_bitis = kume_sinirlari(kume)
+    gruplar, _, _ = split_modulu.kume_tanimi(kume)
+    donemler, sembol_grubu = _kayitlar()
+    tablo: dict[str, list[int]] = {}
+    for (s, no), (bas, bitis, _) in donemler.items():
+        if sembol_grubu.get(s) in gruplar and bas <= kume_bitis and bitis >= kume_baslangic:
+            tablo.setdefault(s, []).append(no)
+    return MappingProxyType({s: tuple(sorted(x)) for s, x in tablo.items()})
+
+
+def donem_numaralari(sembol, kume) -> tuple[int, ...]:
+    """Sembolun kumedeki listeleme donemleri, artan (`kume_donemleri`); kumeye ait degilse bos."""
+    if type(sembol) is not str:
+        raise TypeError(f"sembol str olmali; verilen: {sembol!r}")
+    return kume_donemleri(kume).get(sembol, ())
+
+
+def kume_sembolleri(kume) -> tuple[str, ...]:
+    """Kumenin butun sembolleri, alfabetik (`kume_donemleri`). K2 havuzunun ve olay kumesinin tamlik olcutu (P2c-2)."""
+    return tuple(sorted(kume_donemleri(kume)))
+
+
+# --- K2 bit dizisi ve ornekleme adayi (G9; kullanimi P2c-2: `ornekleme.k2_adaylarini_kur`) ------------------------------
+
+class K2BitDizisi:
+    """K2 rolunun IMZALI bit dizisi (P2c-2; tasarim 3.3, plan v3 G9): bir (kume, sembol, donem, hipotez, yapilandirma)
+    biriminin hipotez izgarasinda her bar icin 1 = kapinin BUTUN kosullarindan gecen K2 bari. Yalnizca `k2_bit_dizisi`
+    kurar; degistirilemez, serilestirilemez, kopyasi kendisidir. Her okuma erisim denetiminden (donem isareti, onay ve
+    kesif baglami, grup) ve okunan satirin imzasindan gecer. Kumenin gruplarina ait olmayan sembolun dizisi SATIRSIZDIR
+    (veri yuklenmez; her t icin 0). Kilit dikkatsiz bir kullanima karsi korur, kararli bir atlatmaya karsi degil."""
+
+    __slots__ = ("_K2BitDizisi__kimlik", "_K2BitDizisi__isaret", "_K2BitDizisi__zamanlar", "_K2BitDizisi__sira",
+                 "_K2BitDizisi__bitler", "_K2BitDizisi__imzalar", "_K2BitDizisi__imza", "_K2BitDizisi__grup_disi")
+
+    def __init__(self, gizli, kimlik: tuple, isaret: int, zamanlar, bitler, *, grup_disi: bool):
+        if gizli is not _SERI_GIZLI:
+            raise TypeError("K2BitDizisi yalnizca `pozisyon.k2_bit_dizisi` ile kurulur (imzali bit dizisi; G9).")
+        ns = tuple(int(x) for x in pd.DatetimeIndex(zamanlar).asi8)
+        bitler = tuple(bool(b) for b in bitler)
+        if len(ns) != len(bitler) or (grup_disi and ns):
+            raise ValueError("K2BitDizisi: zaman ve bit sayilari tutarsiz.")
+        sett = object.__setattr__
+        sett(self, "_K2BitDizisi__kimlik", tuple(kimlik))
+        sett(self, "_K2BitDizisi__isaret", int(isaret))
+        sett(self, "_K2BitDizisi__zamanlar", ns)
+        sett(self, "_K2BitDizisi__sira", MappingProxyType({z: i for i, z in enumerate(ns)}))
+        sett(self, "_K2BitDizisi__bitler", bitler)
+        sett(self, "_K2BitDizisi__imzalar", tuple(_satir_imzasi(tuple(kimlik), int(isaret), z, d) for z, d in zip(ns, bitler)))
+        sett(self, "_K2BitDizisi__grup_disi", bool(grup_disi))
+        sett(self, "_K2BitDizisi__imza", self._kimlik_imzasi())
+
+    def __setattr__(self, ad, deger):
+        raise AttributeError("K2BitDizisi degistirilemez (G9).")
+
+    def __delattr__(self, ad):
+        raise AttributeError("K2BitDizisi degistirilemez (G9).")
+
+    def __reduce__(self):
+        raise TypeError("K2BitDizisi kopyalanamaz ya da serilestirilemez; alt surec kendi dizisini kurar.")
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, bellek):
+        return self
+
+    def __repr__(self) -> str:
+        return f"K2BitDizisi({self.__kimlik})"
+
+    def _kimlik_imzasi(self) -> int:
+        return hash((_SERI_GIZLI, "k2_bit", self.__kimlik, self.__isaret, len(self.__zamanlar), self.__grup_disi))
+
+    @property
+    def kimlik(self) -> tuple:
+        """("k2_bit", kume, sembol, donem_no, hipotez, yapilandirma kimligi)."""
+        return self.__kimlik
+
+    def _denetle(self) -> None:
+        _, kume, sembol, _, hipotez, yapilandirma_kimligi = self.__kimlik
+        if kume_bellegi.donem_isareti() != self.__isaret:
+            raise SeriEskidi(f"{self.__kimlik} K2 bit dizisi bir kosu acilisindan ya da kapanisindan once kuruldu; okuma "
+                             "reddedildi (G11 donem isareti).")
+        split_modulu.onay_baglami_dogrula(hipotez, kume, yapilandirma_kimligi)
+        split_modulu.kesif_baglami_dogrula(kume)
+        if not self.__grup_disi:
+            grup_dogrula(sembol, kume)
+            split_modulu.onay_erisimi_denetle(kume, kume in config.ONAY_KUMELERI)
+
+    def _imza_dogrula(self) -> None:
+        if not self.__kimlik or self.__kimlik[0] != "k2_bit" or self.__imza != self._kimlik_imzasi():
+            raise ValueError("K2BitDizisi elle kurulmus ya da degistirilmis (kimlik imzasi tutmuyor).")
+
+    def _bit(self, i: int) -> bool:
+        z, d = self.__zamanlar[i], self.__bitler[i]
+        if self.__imzalar[i] != _satir_imzasi(self.__kimlik, self.__isaret, z, d):
+            raise ValueError("K2BitDizisi satiri degistirilmis (imza tutmuyor; G9).")
+        return d
+
+    def bit(self, t) -> bool:
+        """t barinin biti; izgarada olmayan t icin 0 (kesin zaman esitligi; izgara karar adayidir, G20)."""
+        self._denetle()
+        zaman = _utc_sinyal_zamani(t)
+        i = self.__sira.get(int(zaman.value))
+        if i is None:
+            return False
+        if self.__zamanlar[i] != int(zaman.value):
+            raise ValueError("K2BitDizisi sira haritasi tutarsiz (G9).")
+        return self._bit(i)
+
+    def zamanlar(self) -> pd.DatetimeIndex:
+        self._denetle()
+        return pd.DatetimeIndex(np.asarray(self.__zamanlar, dtype="int64"), tz="UTC") if self.__zamanlar else \
+            pd.DatetimeIndex([], tz="UTC")
+
+    def bitler(self) -> np.ndarray:
+        """Butun satirlarin bitleri; her satirin imzasi denetlenir."""
+        self._denetle()
+        return np.asarray([self._bit(i) for i in range(len(self.__zamanlar))], dtype=bool)
+
+
+def k2_bit_dizisi(hipotez, yapilandirma, *, kume, sembol, donem_no) -> K2BitDizisi:
+    """K2 rolunun imzali bit dizisi (`kapi_serisi(..., rol="K2")`nin onay bitleri; G9). Kumenin gruplarina ait olmayan
+    sembolde ACIK grup denetimiyle satirsizdir ve veri hic yuklenmez; baglam denetimleri yine calisir. `OlayOlusmaz`
+    disindaki her istisna yukari cikar (G10)."""
+    gecerli = sinyal_modulu.yapilandirma_dogrula(hipotez, yapilandirma)
+    yapilandirma_kimligi = sinyal_modulu.yapilandirma_kimligi(hipotez, gecerli)
+    kume_sinirlari(kume)
+    split_modulu.onay_baglami_dogrula(hipotez, kume, yapilandirma_kimligi)
+    split_modulu.kesif_baglami_dogrula(kume)
+    donem_kaydi(sembol, donem_no)
+    isaret = kume_bellegi.donem_isareti()
+    kimlik = ("k2_bit", kume, sembol, int(donem_no), hipotez, yapilandirma_kimligi)
+    try:
+        grup_dogrula(sembol, kume)
+    except ValueError:
+        return K2BitDizisi(_SERI_GIZLI, kimlik, isaret, pd.DatetimeIndex([], tz="UTC"), (), grup_disi=True)
+    seri = kapi_serisi(hipotez, gecerli, "K2", kume=kume, sembol=sembol, donem_no=donem_no)
+    return K2BitDizisi(_SERI_GIZLI, kimlik, isaret, seri.zamanlar(), seri.onay_bitleri(), grup_disi=False)
+
+
+def k2_bit_dogrula(dizi) -> None:
+    """Imzali bir K2 bit dizisi mi? Orneklemenin tek dogrulayicisi (imza alanindan bagimsiz; F3'te referanstan kurulan
+    esdegeri yalnizca burada taninacak, `ornekleme` degismeyecek)."""
+    if type(dizi) is not K2BitDizisi:
+        raise TypeError(f"K2BitDizisi gerekir (pozisyon.k2_bit_dizisi ciktisi); verilen: {type(dizi).__name__}. Ham bit "
+                        "dizisi adaylik DEGILDIR (on-kayit §6 rev.13).")
+    dizi._imza_dogrula()
+    dizi._denetle()
+
 
 def k2_bitleri(hipotez, yapilandirma, *, kume, sembol, donem_no, zamanlar) -> np.ndarray:
     """K2 rolunun bit dizisi: istenen her bar zamani icin 1 = kapinin BUTUN kosullarindan gecen K2 bari (G9).
@@ -1532,9 +1686,9 @@ def k2_bitleri(hipotez, yapilandirma, *, kume, sembol, donem_no, zamanlar) -> np
         grup_dogrula(sembol, kume)
     except ValueError:
         return np.zeros(len(istenen), dtype=bool)
-    seri = kapi_serisi(hipotez, gecerli, "K2", kume=kume, sembol=sembol, donem_no=donem_no)
-    bitler = seri.onay_bitleri()
-    sira = seri.zamanlar().get_indexer(istenen.tz_convert("UTC") if len(istenen) else istenen)
+    dizi = k2_bit_dizisi(hipotez, gecerli, kume=kume, sembol=sembol, donem_no=donem_no)
+    bitler = dizi.bitler()
+    sira = dizi.zamanlar().get_indexer(istenen.tz_convert("UTC") if len(istenen) else istenen)
     return np.asarray([bool(bitler[i]) if i >= 0 else False for i in sira], dtype=bool)
 
 

@@ -36,8 +36,11 @@ yapilandirma, kume, sembol, olay zamani) demetiyle kendisi turetir ve `sayi` ici
 degerinden baskasini kabul etmez.
 
 Adayligin ICERIGI (uygunluk, donem uyeligi, fiyat ve funding tamligi, capasiz pencereler) kapinin
-isidir; bu modul onu yeniden hesaplamaz, yalnizca kapidan gectigini dogrular. Modul veri yuklemez
-ve kapiyi CAGIRMAZ; getiri hesaplamaz.
+isidir; bu modul onu yeniden hesaplamaz, yalnizca kapidan gectigini dogrular. Kapiyi yalnizca
+`k2_kontrol_pozisyonlari` cagirir: ORNEKLENEN K2 adayinin nesnesi (P2c-2, G9). Getiri hesaplamaz.
+
+K2 adayligi icin iki kurucu vardir: `k2_adaylarini_kur` (imzali bit dizilerinden; F2 yolu, P2c-2) ve
+`adaylari_kur(rol="K2")` (butun adaylarin nesnesinden; testler ve F3, kararlar S7).
 """
 
 from __future__ import annotations
@@ -50,9 +53,11 @@ import pandas as pd
 
 import config
 from data import dizi as dizi_modulu
+from data import olay_kumesi as olay_kumesi_modulu
 from data import pencere as pencere_modulu
 from data import pozisyon as pozisyon_modulu
 from data import sinyal as sinyal_modulu
+from data import split as split_modulu
 
 
 @dataclass(frozen=True)
@@ -358,6 +363,68 @@ def adaylari_kur(onaylar, *, rol: str, hipotez: str = None, yapilandirma=None, k
     return _aday_kur(rol, hipotez, yapilandirma, kume, sembol_sirasi([o.sembol for o in liste]),
                      zamanlar[0] if len(zamanlar) else pencere_modulu.utc_zamani(bar_zamani, "bar_zamani"))
 
+
+def _bit_dizileri_dogrula(bit_dizileri, *, hipotez: str, yapilandirma: str, kume: str) -> dict:
+    """(sembol, donem_no) -> `pozisyon.K2BitDizisi`; kumenin BUTUN sembolleri ve donemleri tam olarak bir kez. Eksik bir
+    sembol havuzu sessizce daraltir, baska demetin biti yanlis adaylik verir: ikisi de acik hatadir."""
+    tablo: dict = {}
+    for d in bit_dizileri:
+        pozisyon_modulu.k2_bit_dogrula(d)
+        _, d_kume, d_sembol, d_donem, d_hipotez, d_yapilandirma = d.kimlik
+        if (d_hipotez, d_yapilandirma, d_kume) != (hipotez, yapilandirma, kume):
+            raise ValueError(f"K2 bit dizisi ({d_hipotez}, {d_yapilandirma}, {d_kume}) demetine ait; istenen ({hipotez}, "
+                             f"{yapilandirma}, {kume}) (havuzlar yapilandirma basinadir, on-kayit §6 rev.11).")
+        if (d_sembol, d_donem) in tablo:
+            raise ValueError(f"K2 bit dizisi iki kez verilmis: {d_sembol}, donem {d_donem}.")
+        tablo[(d_sembol, d_donem)] = d
+    beklenen = {(s, no) for s, donemler in pozisyon_modulu.kume_donemleri(kume).items() for no in donemler}
+    if set(tablo) != beklenen:
+        raise ValueError(f"K2 bit dizileri kumenin butun sembollerini ve donemlerini kapsamali: {len(beklenen - set(tablo))} "
+                         f"eksik, {len(set(tablo) - beklenen)} fazla (on-kayit §6 K2 'diger coinlerden').")
+    return tablo
+
+
+def k2_adaylarini_kur(bit_dizileri, *, bar_zamani, hipotez: str, yapilandirma, kume: str) -> Adaylar:
+    """K2 adaylari imzali BIT dizilerinden (P2c-2; plan v3 G9, on-kayit §6 rev.13 "adaylik ornekelemeden once belirlenir").
+
+    Aday = `bar_zamani`nda biti 1 olan coin: kapinin BUTUN kosullari (`pozisyon.k2_bit_dizisi`). Nesne KURULMAZ; onayli
+    pozisyon yalnizca ORNEKLENEN aday icin `k2_kontrol_pozisyonlari` ile kurulur. Birden cok donemli coinde bit,
+    donemlerinin bitlerinin VEYA'sidir (bar en cok bir donemin izgarasindadir). Cikti ayiklanmamistir (`elendi=False`):
+    ardindan `k2_adaylari` ve `ornekle`, nesneli yolla ayni."""
+    ad = sinyal_modulu._hipotez_dogrula(hipotez)
+    kimlik = (yapilandirma if isinstance(yapilandirma, str) else sinyal_modulu.yapilandirma_kimligi(ad, yapilandirma))
+    k = _kume_dogrula(kume)
+    t = pencere_modulu.utc_zamani(bar_zamani, "bar_zamani")
+    tablo = _bit_dizileri_dogrula(bit_dizileri, hipotez=ad, yapilandirma=kimlik, kume=k)
+    return _aday_kur("K2", ad, kimlik, k, sembol_sirasi({s for (s, _), d in tablo.items() if d.bit(t)}), t)
+
+
+def k2_kontrol_pozisyonlari(havuz: KontrolHavuzu, bit_dizileri) -> tuple:
+    """Orneklenen K2 kontrollerinin onayli pozisyonlari, `havuz.secilenler` sirasinda (P2c-2; G9). Yalnizca SECILEN aday
+    icin kurulur; kurulumda cikan her hata (`pozisyon.KontrolAdayiHatasi` dahil) yukari cikar: yeniden cekim yapilmaz
+    (on-kayit §6 rev.13 "secilen bir aday sonradan dusmez")."""
+    havuz_dogrula(havuz)
+    if havuz.rol != "K2":
+        raise ValueError(f"k2_kontrol_pozisyonlari K2 havuzu bekler; verilen {havuz.rol!r}.")
+    kimlik, kume, _, zaman = havuz.alt_tohum_demeti
+    hipotez = kimlik.split(":", 1)[0]
+    yapilandirma = next((y for y in sinyal_modulu.izgara(hipotez)
+                         if sinyal_modulu.yapilandirma_kimligi(hipotez, y) == kimlik), None)
+    if yapilandirma is None:
+        raise ValueError(f"havuzun yapilandirma kimligi §5 izgarasinda yok: {kimlik!r}.")
+    t = pencere_modulu.utc_zamani(pd.Timestamp(zaman), "olay zamani")
+    tablo = _bit_dizileri_dogrula(bit_dizileri, hipotez=hipotez, yapilandirma=kimlik, kume=kume)
+    sonuc = []
+    for sembol in havuz.secilenler:
+        donemler = [no for (s, no), d in tablo.items() if s == sembol and d.bit(t)]
+        if len(donemler) != 1:
+            raise pozisyon_modulu.KontrolAdayiHatasi(f"{sembol}: {t} barinda biti 1 olan tam bir donem olmali; bulunan "
+                                                     f"{len(donemler)} (G9).")
+        sonuc.append(pozisyon_modulu.k2_aday_pozisyonu(hipotez, yapilandirma, kume=kume, sembol=sembol,
+                                                       donem_no=donemler[0], t=t))
+    return tuple(sonuc)
+
+
 def _k1_tekrarsiz(ogeler: pd.DatetimeIndex) -> None:
     """K1 adaylari tekrarsiz olmali: ayni bar iki kez aday olamaz (on-kayit §6 K1, §6 rev.11).
 
@@ -417,10 +484,13 @@ def _olaylari_dogrula(olaylar, adaylar: Adaylar, *, yer: str) -> tuple:
     serbest bicimde kabul etmemeli (kapi sertlestirmesinin ilkesi).
 
     Dogrulanan: her oge gercek bir `dizi.Olay` (imzali, elle kurulamaz) ve olayin pozisyonu
-    adaylarla ayni (hipotez, yapilandirma, kume) demetine ait. SEMBOL kapsamı K1 icin ON-KAYITTA
-    BELIRSIZDIR ("o hipotezin herhangi bir olayi" baska coinlerin olaylarini da kapsiyor olabilir)
-    ve burada DARALTILMAZ; K2'de olcut zaten "ayni t barinda ... diger coinlerden"dir, bu yuzden
-    orada bar zamani dogrulanir.
+    adaylarla ayni (hipotez, yapilandirma, kume) demetine ait.
+
+    K1'in SEMBOL KAPSAMI (kullanicinin karari, 2026-11-30, hicbir sonuc gorulmeden; P2c-2 kararlari B,
+    S9; F2-R oncesi Rev.16'da yazilacak): AYNI COIN, BUTUN DONEMLER. Bar, ayni coinin ayni yapilandirmadaki
+    butun olusmus olaylarina, donemden bagimsiz olarak, birincil ufuk mesafesinden yakin olmamalidir. Baska
+    coinlerin olaylari K1 adayligini etkilemez ve K1'e verilemez. K2'de olcut "ayni t barinda ... diger
+    coinlerden"dir, bu yuzden orada bar zamani dogrulanir.
     """
     liste = list(olaylar)
     for i, olay in enumerate(liste):
@@ -438,13 +508,30 @@ def _olaylari_dogrula(olaylar, adaylar: Adaylar, *, yer: str) -> tuple:
     return tuple(liste)
 
 
+def _olay_listesi(olaylar, adaylar: Adaylar, *, yer: str):
+    """Ayiklamanin olay listesi. `olay_kumesi.KumeOlaylari` verilirse (F2 yolu) liste ONDAN okunur: K1'de ayni coinin
+    kumedeki butun donemlerinin olaylari, K2'de o bardaki butun olaylar. Tamlik kodda saglanir (P2c-2, tasarim 3.2):
+    ham liste eksik olabilir ve eksik liste olcuten farkin yonunu degistirir. Ham liste yalnizca pytest testinde kabul
+    edilir (dizinin keyfi cagrilabilir dikisiyle ayni tutum)."""
+    if type(olaylar) is olay_kumesi_modulu.KumeOlaylari:
+        if olaylar.kimlik != (adaylar.hipotez, adaylar.yapilandirma, adaylar.kume):
+            raise ValueError(f"{yer}: olay kumesi {olaylar.kimlik} demetine ait; adaylar ({adaylar.hipotez}, "
+                             f"{adaylar.yapilandirma}, {adaylar.kume}). Havuz olcutu AYNI yapilandirmanin olay kumesine "
+                             "gore uygulanir (on-kayit §6 rev.11).")
+        return olaylar.sembolun(adaylar.sembol) if adaylar.rol == "K1" else olaylar.barin(adaylar.bar_zamani)
+    if split_modulu._pytest_testi() is None:
+        raise TypeError(f"{yer}: `olay_kumesi.KumeOlaylari` gerekir; verilen {type(olaylar).__name__}. Ham olay listesi "
+                        "yalnizca pytest testinde kabul edilir (P2c-2; tamlik).")
+    return olaylar
+
+
 def k1_adaylari(adaylar: Adaylar, olaylar, birincil_ufuk: int, bar: str) -> Adaylar:
     """K1 adaylarindan, ayni yapilandirmanin olaylarina yakin olanlari ayiklar (ORNEKLEMEDEN ONCE).
 
     `adaylar`: `adaylari_kur(..., rol="K1")` ciktisi -- ayni coinin, ayni kume ve donem icindeki,
-    kapidan gecmis barlari. `olaylar`: AYNI YAPILANDIRMANIN olusmus olaylari, yani
-    `dizi.olay_dizisi`nin urettigi `dizi.Olay` nesneleri; ham zaman damgasi kabul edilmez
-    (denetci bulgusu D-B2). Reddedilmis adaylar ve baska yapilandirmalarin olaylari verilemez
+    kapidan gecmis barlari. `olaylar`: `olay_kumesi.KumeOlaylari` (`_olay_listesi`); AYNI COININ,
+    ayni yapilandirmada, kumedeki BUTUN DONEMLERININ olusmus olaylari kullanilir (P2c-2, S9). Ham
+    zaman damgasi kabul edilmez (denetci bulgusu D-B2); baska coinin olayi hatadir. Reddedilmis adaylar ve baska yapilandirmalarin olaylari verilemez
     (on-kayit §6 rev.11) -- ikisi de `_olaylari_dogrula`da duser.
 
     Doner: ayiklanmis `Adaylar`. Ayiklama yalnizca BURADA yapilir; `ornekle` secilen bir adayi
@@ -453,7 +540,11 @@ def k1_adaylari(adaylar: Adaylar, olaylar, birincil_ufuk: int, bar: str) -> Aday
     gecerli = aday_dogrula(adaylar)
     if gecerli.rol != "K1":
         raise ValueError(f"k1_adaylari K1 rolunde aday bekler; verilen {gecerli.rol!r}.")
-    dogrulanmis = _olaylari_dogrula(olaylar, gecerli, yer="olaylar")
+    dogrulanmis = _olaylari_dogrula(_olay_listesi(olaylar, gecerli, yer="olaylar"), gecerli, yer="olaylar")
+    for i, olay in enumerate(dogrulanmis):
+        if olay.pozisyon.sembol != gecerli.sembol:
+            raise ValueError(f"olaylar[{i}]: olay {olay.pozisyon.sembol} coinine ait, adaylar {gecerli.sembol}. K1 uzakligi "
+                             "yalnizca ayni coinin olaylarina gore olculur (P2c-2, S9).")
     zamanlar = pd.DatetimeIndex([o.zaman for o in dogrulanmis])
     kalan = tuple(t for t in pd.DatetimeIndex(gecerli.ogeler)
                   if k1_uzak_mi(t, zamanlar, birincil_ufuk, bar))
@@ -465,7 +556,8 @@ def k2_adaylari(adaylar: Adaylar, olaylar, *, olay_sembolu: str) -> Adaylar:
     """K2 adaylarindan, o anda olay ureten coinleri ve olayin kendi coinini ayiklar (ORNEKLEMEDEN ONCE).
 
     `adaylar`: `adaylari_kur(..., rol="K2")` ciktisi -- AYNI t barinda kapidan gecmis coinler.
-    `olaylar`: o barda AYNI YAPILANDIRMANIN olayini ureten `dizi.Olay` nesneleri (on-kayit §6
+    `olaylar`: `olay_kumesi.KumeOlaylari` (`_olay_listesi`; o barin olaylari ondan okunur) ya da yalnizca
+    pytest testinde, o barda AYNI YAPILANDIRMANIN olayini ureten `dizi.Olay` nesneleri (on-kayit §6
     rev.12: olcut kosullar degil, o yapilandirmanin olusmus OLAY KUMESIDIR); ham sembol adi kabul
     edilmez (denetci bulgusu D-B2) ve her olayin bari adaylarin bariyla AYNI an olmali. On-kayit
     §6 K2 "diger coinlerden" dedigi icin olayin kendi sembolu de ayiklanir.
@@ -475,7 +567,7 @@ def k2_adaylari(adaylar: Adaylar, olaylar, *, olay_sembolu: str) -> Adaylar:
     gecerli = aday_dogrula(adaylar)
     if gecerli.rol != "K2":
         raise ValueError(f"k2_adaylari K2 rolunde aday bekler; verilen {gecerli.rol!r}.")
-    dogrulanmis = _olaylari_dogrula(olaylar, gecerli, yer="olaylar")
+    dogrulanmis = _olaylari_dogrula(_olay_listesi(olaylar, gecerli, yer="olaylar"), gecerli, yer="olaylar")
     for i, olay in enumerate(dogrulanmis):
         if gecerli.bar_zamani is None or not pencere_modulu.ayni_an(olay.zaman, gecerli.bar_zamani):
             raise ValueError(

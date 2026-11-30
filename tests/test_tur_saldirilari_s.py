@@ -1366,7 +1366,9 @@ def test_k1_birden_cok_olay_hicbirine_yakin_olmamali_bos_olay_listesi_hepsini_bi
     e1, e2 = OLAY_T, OLAY_T + 30 * H4
     aday = [e1 + k * H4 for k in range(-5, 40)]
     # REV.14 (D-B2): olaylar DOGRULANMIS nesnelerdir; iddialar degismedi.
-    olaylar = olaylar_kur([e1], hipotez="H1", yapilandirma=Y_H1) +         olaylar_kur([e2], hipotez="H1", yapilandirma=Y_H1)
+    # P2c-2 (S9): K1 olaylari ayni coinden (`_k1`in sembolu).
+    olaylar = (olaylar_kur([e1], hipotez="H1", yapilandirma=Y_H1, sembol="AAAUSDT")
+               + olaylar_kur([e2], hipotez="H1", yapilandirma=Y_H1, sembol="AAAUSDT"))
     kalan = ornekleme.k1_adaylari(_k1(aday), olaylar, 18, "4h")
     beklenen = tuple(t for t in aday if abs((t - e1) / H4) >= 18 and abs((t - e2) / H4) >= 18)
     assert kalan.ogeler == beklenen

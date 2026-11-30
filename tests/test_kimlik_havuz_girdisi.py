@@ -9,9 +9,7 @@ Bulgu: iki olcut de ham `DatetimeIndex` / sembol kumesi aliyordu; listenin gerce
 olaylardan geldigi hicbir yerde dogrulanmiyordu. Eksik ya da yanlis liste sessizce yanlis havuz
 uretir ve olculen farkin YONUNU degistirir.
 
-BELIRSIZLIK (yorumlanmadi): on-kayit K1'de "o hipotezin herhangi bir olayi" diyor; bunun yalnizca
-AYNI COININ olaylarini mi, yoksa butun coinlerin olaylarini mi kapsadigi yazili degil. Bu yuzden
-dogrulama sembol kapsamini DARALTMAZ: yalnizca (hipotez, yapilandirma, kume) demeti eslestirilir.
+K1'in sembol kapsami (kullanicinin karari, 2026-11-30; P2c-2 S9, Rev.16'da yazilacak): AYNI COIN, BUTUN DONEMLER.
 K2'de olcut zaten "ayni t barinda ... diger coinlerden"dir, orada bar zamani da dogrulanir.
 
 Aga cikmaz; getiri hesaplanmaz.
@@ -177,10 +175,9 @@ def test_ayiklanan_kume_dogrudan_ornekelemeye_girer():
     assert set(havuz.secilenler) <= set(kalan.ogeler)
 
 
-def test_olayin_kendi_sembolu_daraltilmaz():
-    """BELIRSIZLIK: on-kayit K1'de "o hipotezin herhangi bir olayi" diyor, sembol kapsamini
-    yazmiyor. Dogrulama bu yuzden baska coinin olayini REDDETMEZ; karar cagirana (F2'ye) kalir."""
+def test_baska_coinin_olayi_k1_e_verilemez():
+    """S9 (kullanicinin karari, 2026-11-30; P2c-2 kararlari B, F2-R oncesi Rev.16'da yazilacak): K1 uzakligi yalnizca
+    AYNI COININ olaylarina gore olculur. Bu karardan once dogrulama sembol kapsamini bilerek daraltmiyordu."""
     olaylar = olaylar_kur([BARLAR[0]], sembol="ZZZUSDT")
-    kalan = ornekleme.k1_adaylari(k1_adaylari_kur(BARLAR, sembol="AAVEUSDT"), olaylar, UFUK,
-                                  config.BAR_4H)
-    assert len(kalan) < len(BARLAR)
+    with pytest.raises(ValueError, match="coin"):
+        ornekleme.k1_adaylari(k1_adaylari_kur(BARLAR, sembol="AAVEUSDT"), olaylar, UFUK, config.BAR_4H)

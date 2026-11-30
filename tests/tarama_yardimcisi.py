@@ -93,9 +93,11 @@ CIKIS_KAPI_DISI_DESENI = (
     # `kosul_kaynagi` ile okur.
     r"|_olay_kosulu|_kosul_satirlari|_kosul_tek_bar|_kosul_verisi|_h1_pump_degerleri|_h1_pump_dizisi"
     r"|_h1_pump_kosul_dizisi|_fiyat_pozitifligi|_seri_erisimi_denetle"
-    r"|" + "|".join(UYGUNLUK_ADLARI) + r")\s*\(|\b(CikisSonucu|PozisyonPlani|OnaylanmisPozisyon|KosulSerisi)\s*\("
+    r"|" + "|".join(UYGUNLUK_ADLARI) + r")\s*\(|\b(CikisSonucu|PozisyonPlani|OnaylanmisPozisyon|KosulSerisi"
+    r"|K2BitDizisi|SembolOlaylari|KumeOlaylari)\s*\("
     r"|_PLAN_GIZLI|_plan_imzasi|_ONAY_GIZLI|\beligibility\b|\b_TamlikSatiri\b|\b_ic_sutunlar\b"
     r"|_SERI_GIZLI|_SERI_BELLEGI|_SERI_HATALARI|_KapiSerisi__|_KosulSerisi__"
+    r"|_K2BitDizisi__|_SembolOlaylari__|_KumeOlaylari__|_KUME_GIZLI"     # P2c-2: imzali bit dizisi ve olay kumeleri
     r"|_CAPALI_KOSUL_BELLEGI|_CAPALI_KOSUL_HATALARI"     # P2c-1, kararlar A5: capali kosul serilerinin ayri bellegi
 )
 """Olayin ya da kontrolun olusup olusmadigina yalnizca `pozisyon.olay_karari` karar
