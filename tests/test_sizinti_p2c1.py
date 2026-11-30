@@ -564,7 +564,7 @@ def test_kesif_sonrasi_veriyi_bozmak_kume_ici_satirlari_degistirmez(hipotez):
 def test_kesif_basi_oncesi_veriyi_bozmak_kume_ici_satirlari_degistirmez(hipotez):
     """G13/G16: KESIF basi (2020-01-01) ONCESI veri degisince kume ici satirlar degismez (pencereler kumenin onune
     uzanamaz); kume oncesi bir pump capasi ve kume disi t degismez/`None`; satirlar kume basindan once baslamaz."""
-    kimlik, _ = dunya(650, "2019-06-01", "2020-04-26 20:00")
+    kimlik, _ = dunya(650, "2019-06-01", "2020-11-26 20:00" if hipotez == "H3" else "2020-04-26 20:00")
     sinir = pd.Timestamp(config.KESIF_BASI)
 
     def boz(m, f):
@@ -577,6 +577,7 @@ def test_kesif_basi_oncesi_veriyi_bozmak_kume_ici_satirlari_degistirmez(hipotez)
     zb, vb = _satirlar(b)
     assert za and za == zb and za[0] >= sinir
     assert va == vb
+    assert hipotez != "H3" or set(va) == {True, False, None}          # P2c-2, D-B2 (330 gunluk dunya)
     t_disi = pd.Timestamp("2019-12-31 20:00", tz="UTC")
     assert a.deger(t_disi) is None and b.deger(t_disi) is None
     if hipotez == "H1":
@@ -888,14 +889,16 @@ def test_dizi_donem_disi_barlar_olay_uretmez_kaynagin_gercek_donemi_asilamaz(dun
     assert all(bas <= o.zaman <= bitis for o in sonuc.olaylar)
 
 
-@pytest.mark.parametrize("hipotez,i", [("H1", -1), ("H2", -2), ("H3", -1)])
+@pytest.mark.parametrize("hipotez,i", [("H1", -1), ("H2", -2), ("H3", -1), ("H3", 0)])
 def test_dizi_ikinci_dunya_kaynak_ile_referans_kosulu_ayni_dizi(hipotez, i):
     """Hedef 5: ikinci sentetik dunya ve baska yapilandirmalar; kosul kaynagi ile referansin kosulu ayni olay
     zamanlari, capalari ve retleri verir."""
-    kimlik, _ = dunya(651, "2021-01-01", "2021-07-31 20:00")
+    kimlik, _ = dunya(651, "2021-01-01", "2021-11-26 20:00" if hipotez == "H3" else "2021-07-31 20:00")
     y = _y(hipotez, i)
     kk, kr = _kaynaklar(hipotez, kimlik, y)
     z = _izgara(hipotez, kimlik)
+    # P2c-2, D-B2: H3'un son (en siki) yapilandirmasi sentetik dunyada saglanmaz; `True` ilk yapilandirmada gorulur.
+    assert hipotez != "H3" or {kk(t, None) for t in z} == ({True, False, None} if i == 0 else {False, None})
     a = _ozet(_dizi_cagir(hipotez, y, kimlik, kk, kr, z))
     b = _ozet(_dizi_cagir(hipotez, y, kimlik, lambda t, capa: ref.sinyal_kosulu(
         t, hipotez=hipotez, yapilandirma=y, capa=capa, kume="KESIF", **kimlik), kr, z))
@@ -906,13 +909,13 @@ def test_dizi_ikinci_dunya_kaynak_ile_referans_kosulu_ayni_dizi(hipotez, i):
 # HEDEF 5 / geleceğe bakis: seri, kapi ve referans arasi tutarlilik
 # =====================================================================================================================
 
-@pytest.mark.parametrize("hipotez", ["H1", "H2", "H3"])
-def test_uc_yol_kapi_seri_referans_son_yapilandirma_ikinci_dunya(hipotez):
+@pytest.mark.parametrize("hipotez,i", [("H1", -1), ("H2", -1), ("H3", -1), ("H3", 0)])
+def test_uc_yol_kapi_seri_referans_son_yapilandirma_ikinci_dunya(hipotez, i):
     """G19 / tek kaynak: ikinci dunya ve SON yapilandirma. Kapinin olay rolunde SinyalKosuluSaglanmadi -> False,
     SinyalPenceresiTamDegil -> None, kosuldan SONRAKI adimlarin retleri (UygunDegil, FundingTamDegil) ve onayli
     pozisyon -> True. Izgaranin her 11. bari referansla ayni."""
-    kimlik, _ = dunya(652, "2021-02-01", "2021-09-30 20:00")
-    y = _y(hipotez, -1)
+    kimlik, _ = dunya(652, "2021-02-01", "2021-12-27 20:00" if hipotez == "H3" else "2021-09-30 20:00")
+    y = _y(hipotez, i)
     izgara = _izgara(hipotez, kimlik)
     capa = pd.DatetimeIndex([t - (1 + i % 12) * H4 for i, t in enumerate(izgara)]) if hipotez == "H1" else None
     kapi = pozisyon.kapi_serisi(hipotez, y, "olay", kume="KESIF", **kimlik, capa=capa)
@@ -926,7 +929,9 @@ def test_uc_yol_kapi_seri_referans_son_yapilandirma_ikinci_dunya(hipotez):
             assert d is False, (hipotez, _tur(d))
         elif isinstance(s, pozisyon.SinyalPenceresiTamDegil):
             assert d is None, (hipotez, _tur(d))
-    for i in range(0, len(izgara), 11):
+    # P2c-2, D-B2: H3'un son (en siki) yapilandirmasi sentetik dunyada saglanmaz; `True` ilk yapilandirmada gorulur.
+    assert hipotez != "H3" or {kosul.deger(t) for t in izgara} == ({True, False, None} if i == 0 else {False, None})
+    for i in range(0, len(izgara), 11 if hipotez != "H3" else 1):
         t = izgara[i]
         c = None if capa is None else capa[i]
         a, b = kosul.deger(t), _ref(hipotez, kimlik, t, y, c)
@@ -938,7 +943,7 @@ def test_bosluk_ve_bozuk_hucre_komsulugu_yapilandirmalar_referansla_ayni(dunya_s
     """Hedef 5: 3 gunluk bosluk (60-63. gun), tek bar bosluk (100.5), bozuk hucreli bar (120.5) ve donem basi
     komsuluklarinda, yapilandirmalarin ilk, orta ve sonu icin seri referansla ayni. H1'de capali (capa bosluk
     komsuluklarinda) kesitler de."""
-    kimlik, _ = dunya_s
+    kimlik, _ = dunya(641, BAS, "2021-11-26 20:00") if hipotez == "H3" else dunya_s
     izgara = _izgara(hipotez, kimlik)
     adim = pencere.adim(config.HIPOTEZ_IZGARASI[hipotez])
     bas, _, _ = pozisyon.donem_kaydi(kimlik["sembol"], 0)
@@ -946,6 +951,10 @@ def test_bosluk_ve_bozuk_hucre_komsulugu_yapilandirmalar_referansla_ayni(dunya_s
     kume = set(izgara)
     barlar = sorted({m + k * adim for m in merkezler for k in range(-6, 36, 3)} & kume)
     assert barlar
+    if hipotez == "H3":
+        # P2c-2, D-B2: bosluklarin H3 pencerelerinden (121 gun) ciktigi komsuluk ve sonrasi.
+        barlar = sorted(set(barlar) | set(izgara[225:]))
+        assert {_seri(hipotez, kimlik).deger(t) for t in barlar} == {True, False, None}
     n_y = len(sinyal.izgara(hipotez))
     for y in (_y(hipotez, 0), _y(hipotez, n_y // 2), _y(hipotez, -1)):
         seri = _seri(hipotez, kimlik, y)
@@ -966,10 +975,10 @@ def test_bosluk_ve_bozuk_hucre_komsulugu_yapilandirmalar_referansla_ayni(dunya_s
 def test_t_den_sonraki_barlari_silmek_t_ye_kadarki_satirlari_degistirmez(hipotez):
     """G16 (kesme): t'den SONRAKI butun barlar ve funding silinip donem t'de bitirilirse (delist benzeri) t'ye kadarki
     satirlar ve (H1) capali seri satirlari AYNI kalir."""
-    kimlik, _ = dunya(653, BAS, BITIS)
+    kimlik, _ = dunya(653, BAS, "2021-11-26 20:00" if hipotez == "H3" else BITIS)
     izgara = _izgara(hipotez, kimlik)
     adim = pencere.adim(config.HIPOTEZ_IZGARASI[hipotez])
-    t = izgara[int(len(izgara) * 0.6)]
+    t = izgara[int(len(izgara) * (0.95 if hipotez == "H3" else 0.6))]
     kesim = t + adim
     m, f = SENTETIK_VERI[kimlik["sembol"]]
     b, s, fy = SENTETIK_DONEMLER[(kimlik["sembol"], 0)]
@@ -979,6 +988,7 @@ def test_t_den_sonraki_barlari_silmek_t_ye_kadarki_satirlari_degistirmez(hipotez
     ra = [(x, v) for x, v in zip(*_satirlar(_seri(hipotez, kimlik))) if x <= t]
     rb = [(x, v) for x, v in zip(*_satirlar(_seri(hipotez, yeni))) if x <= t]
     assert ra and ra == rb
+    assert hipotez != "H3" or {v for _, v in ra} == {True, False, None}          # P2c-2, D-B2
     if hipotez == "H1":
         p = t - 5 * H4
         ca = [(x, v) for x, v in zip(*_satirlar(_seri("H1", kimlik, capa=p))) if x <= t]
@@ -1044,17 +1054,20 @@ def test_karar_kaynagi_t_den_sonraki_veri_bozulunca_erken_retler_degismez(hipote
     """G16 (uygunluk dahil): t'den SONRAKI fiyat ve hacim x2.7 olunca, t'ye kadarki barlarin 'erken' retleri
     (SinyalBariYok, SinyalPenceresiTamDegil, SinyalKosuluSaglanmadi, UygunDegil) iki dunyada AYNI sinif ve mesajdir;
     bir dunyada erken ret, digerinde baska sonuc olamaz."""
-    kimlik, _ = dunya(656, BAS, BITIS)
+    kimlik, _ = dunya(656, BAS, "2021-11-26 20:00" if hipotez == "H3" else BITIS)
     izgara = _izgara(hipotez, kimlik)
     adim = pencere.adim(config.HIPOTEZ_IZGARASI[hipotez])
-    t0 = izgara[int(len(izgara) * 0.5)]
+    t0 = izgara[int(len(izgara) * (0.95 if hipotez == "H3" else 0.5))]
     kesim = t0 + adim
     yeni = _turetilmis(kimlik, lambda m, f: (_olcekle(m, pd.DatetimeIndex(m["open_time"]) >= kesim, 2.7), f))
     _, kr_a = _kaynaklar(hipotez, kimlik)
     _, kr_b = _kaynaklar(hipotez, yeni)
     erken = (pozisyon.SinyalKosuluSaglanmadi, pozisyon.SinyalPenceresiTamDegil, pozisyon.UygunDegil,
              pozisyon.SinyalBariYok)
-    for t in [x for x in izgara if x <= t0][::5]:
+    if hipotez == "H3":                                                            # P2c-2, D-B2
+        kk, _ = _kaynaklar(hipotez, kimlik)
+        assert {kk(x, None) for x in izgara if x <= t0} == {True, False, None}
+    for t in [x for x in izgara if x <= t0][::5 if hipotez != "H3" else 1]:
         capa = t - 3 * H4 if hipotez == "H1" else None
         a, b = _cagir(kr_a, t, capa), _cagir(kr_b, t, capa)
         if isinstance(a, erken) or isinstance(b, erken):

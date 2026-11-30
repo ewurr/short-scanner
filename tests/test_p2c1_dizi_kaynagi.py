@@ -265,8 +265,8 @@ def test_dizi_esitligi_kaynak_referans_ve_iki_argumanli_sarmalayici(dunya_d, hip
       (b) referansin kosulu (bu turdan onceki skaler kosulun dondurulmus kopyasi) + karar kaynagi;
       (c) kosul kaynagi + iki argumanli `olay_karari` sarmalayicisi (A2 karari (d));
       (d) referansin kosulu + iki argumanli sarmalayici (bu turdan onceki dizi davranisi).
-    H2'de yapilandirmalar k'nin uc degerini kapsar (izgaranin ilk uc demeti)."""
-    kimlik, _ = dunya_d
+    H2'de yapilandirmalar k'nin uc degerini kapsar (izgaranin ilk uc demeti). H3: 330 gunluk dunya (P2c-2, D-B2)."""
+    kimlik, _ = dunya(631, BAS, "2021-11-26 20:00") if hipotez == "H3" else dunya_d
     y = _y(hipotez, i)
     if hipotez == "H2":
         y = next(dict(x) for x in sinyal.izgara("H2") if x["k"] == sorted({z["k"] for z in sinyal.izgara("H2")})[i])
@@ -278,6 +278,10 @@ def test_dizi_esitligi_kaynak_referans_ve_iki_argumanli_sarmalayici(dunya_d, hip
     assert a == b == c == d
     gerekceler = {r[2] for r in a[1]}
     assert "sinyal_penceresi_tam_degil" in gerekceler, gerekceler
+    if hipotez == "H3":
+        kk, _ = _kaynaklar(hipotez, y, kimlik)
+        assert {kk(t, None) for t in _izgara(hipotez, kimlik)} == {True, False, None}
+        assert "dizi_ilk_gun_degil" in gerekceler and a[0]
 
 
 def test_dizi_esitligi_kurulumu_olay_ve_bekleme_gorulur(dunya_d):

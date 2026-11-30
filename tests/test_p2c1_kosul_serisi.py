@@ -84,18 +84,27 @@ def dunya_k():
     return dunya(621, BAS, BITIS)
 
 
+# P2c-2 (D-B2 (P2c-1)): H3 testleri 330 gunluk dunyayla. Kisa dunyada (eksik gunler 60-62, 100, 120) H3 degerleri ilk kez
+# 237. izgara baridan sonra hesaplanir ve `False` hic gorulmez.
+H3_SON = "2021-11-26 20:00"
+
+
+def _dunya_icin(hipotez, dunya_k):
+    return dunya(621, BAS, H3_SON) if hipotez == "H3" else dunya_k
+
+
 # --- Sentetik esitlik: her bar, her hipotez -------------------------------------------------------------------------
 
 @pytest.mark.parametrize("hipotez", ["H1", "H2", "H3"])
 def test_esitlik_izgaranin_butun_barlari_capasiz(dunya_k, hipotez):
-    """Izgaranin BUTUN barlari, ilk yapilandirma, `capa=None` (H1'de pump kosulu). Kurulum: uc deger birlikte gorulur."""
-    kimlik, _ = dunya_k
+    """Izgaranin BUTUN barlari, ilk yapilandirma, `capa=None` (H1'de pump kosulu). Kurulum: uc deger birlikte gorulur
+    (H3: 330 gunluk dunya; P2c-2, D-B2)."""
+    kimlik, _ = _dunya_icin(hipotez, dunya_k)
     y = _y(hipotez)
     gorulen = set()
     for t in _izgara(hipotez, kimlik):
         gorulen.add(repr(_esit(hipotez, kimlik, t, y)))
-    assert {"True", "False", "None"} <= gorulen or (hipotez == "H3" and len(gorulen) >= 2 and "None" in gorulen), \
-        gorulen
+    assert {"True", "False", "None"} <= gorulen, gorulen
 
 
 def test_esitlik_H1_teyit_capa_sinirlari(dunya_k):
@@ -114,21 +123,27 @@ def test_esitlik_H1_teyit_capa_sinirlari(dunya_k):
 
 @pytest.mark.parametrize("hipotez", ["H1", "H2", "H3"])
 def test_esitlik_butun_yapilandirmalar_ornek_barlarda(dunya_k, hipotez):
-    """Hipotezin BUTUN yapilandirmalari; tohumlu ornek barlar + enjekte kesitler (H1'de pump ve teyit)."""
-    kimlik, ozel = dunya_k
+    """Hipotezin BUTUN yapilandirmalari; tohumlu ornek barlar + enjekte kesitler (H1'de pump ve teyit). H3: 330 gunluk
+    dunya ve hesaplanabilir bolumun butun barlari; `True` ve `False` gorulur (P2c-2, D-B2)."""
+    kimlik, ozel = _dunya_icin(hipotez, dunya_k)
     izgara = _izgara(hipotez, kimlik)
     rng = np.random.default_rng(6201)
     barlar = [izgara[i] for i in sorted(rng.choice(len(izgara), size=min(30, len(izgara)), replace=False))]
     if hipotez == "H2":
         barlar += list(ozel["h2"])
+    if hipotez == "H3":
+        barlar += list(izgara[230:])
+    gorulen = set()
     for y in (dict(x) for x in sinyal.izgara(hipotez)):
         for t in barlar:
-            _esit(hipotez, kimlik, t, y)
+            gorulen.add(repr(_esit(hipotez, kimlik, t, y)))
         if hipotez == "H1":
             for p in ozel["pump"][:3]:
                 _esit("H1", kimlik, p, y)
                 for d in (1, 4, 12):
                     _esit("H1", kimlik, p + d * H4, y, capa=p)
+    if hipotez == "H3":
+        assert {"True", "False", "None"} <= gorulen, gorulen
 
 
 @pytest.mark.parametrize("hipotez", ["H1", "H2", "H3"])
@@ -137,6 +152,9 @@ def test_G13_kume_sinirinin_iki_yani(hipotez, ad):
     """Kume sinirini kesen donemler (G13): sinirin iki yanindaki barlar (kume disi barlar dahil)."""
     tohum, bas, bitis = {"kesif_sonu": (622, "2025-01-01", "2025-11-26 20:00"),
                          "kesif_basi": (623, "2019-06-01", "2020-04-26 20:00")}[ad]
+    if hipotez == "H3":
+        # P2c-2 (D-B2): kume icinde en az 330 gun; kume basindan sonra hesaplanabilir bolum de karsilastirilir.
+        bas, bitis = {"kesif_sonu": ("2024-08-01", "2025-11-26 20:00"), "kesif_basi": ("2019-06-01", "2020-11-26 20:00")}[ad]
     kimlik, ozel = dunya(tohum, bas, bitis)
     y = _y(hipotez)
     adim = pencere.adim(config.HIPOTEZ_IZGARASI[hipotez])
@@ -146,6 +164,10 @@ def test_G13_kume_sinirinin_iki_yani(hipotez, ad):
         _esit(hipotez, kimlik, t, y)
     izgara = _izgara(hipotez, kimlik)
     assert len(izgara) and (izgara.min() >= pd.Timestamp(config.KESIF_BASI)) and (izgara.max() <= pd.Timestamp(config.KESIF_SONU))
+    if hipotez == "H3":
+        gorulen = {repr(_esit(hipotez, kimlik, t, y)) for t in izgara[100:]}
+        # `kesif_sonu`nda dunyanin dusus kesiti (son 50 gun) kumenin disindadir: yalnizca `False` ve `None` beklenir.
+        assert ({"True", "False", "None"} if ad == "kesif_basi" else {"False", "None"}) <= gorulen, gorulen
     if hipotez == "H1":
         for p in izgara[-14:-1] if ad == "kesif_sonu" else izgara[:3]:
             for d in (1, 6, 12):
@@ -292,10 +314,16 @@ def test_G19_eksik_deger_ve_bozuk_fiyat_ayni_barda_hesaplanamaz(dunya_k, hipotez
 def test_G16_t_den_sonraki_veri_degisince_t_satiri_degismez(dunya_k, hipotez):
     """t barinin kapanisindan SONRAKI fiyat, hacim, bar varligi ve funding degisince t'ye kadarki satirlar degismez.
     Degistirilen gelecek degerleri gecerli tutulur (G10 yolu G16'nin konusu degildir; tasarim 5.7). H1'de capasiz ve
-    capali seri."""
-    kimlik, _ = dunya_k
+    capali seri.
+
+    P2c-2 (D-B2): H3 330 gunluk dunyada, t hesaplanabilir bolumden (kosulun saglandigi ilk bar); t'ye kadarki satirlarda
+    `True` ve `False` gorulur. Ayrica t'nin KENDI bari degisince t satiri degisir (test bos degildir)."""
+    kimlik, _ = _dunya_icin(hipotez, dunya_k)
     izgara = _izgara(hipotez, kimlik)
     t = izgara[int(len(izgara) * 0.6)]
+    if hipotez == "H3":
+        t = next(x for x in izgara if seri_degeri(hipotez, kimlik, x, _y(hipotez)) is True) + pd.Timedelta(days=3)
+        assert t in set(izgara)
     kesim = t + pencere.adim(config.HIPOTEZ_IZGARASI[hipotez])
     m, f = SENTETIK_VERI[kimlik["sembol"]]
     b, s, fy = SENTETIK_DONEMLER[(kimlik["sembol"], 0)]
@@ -318,7 +346,20 @@ def test_G16_t_den_sonraki_veri_degisince_t_satiri_degismez(dunya_k, hipotez):
         assert zamanlar and zamanlar == [x for x in sb.zamanlar() if x <= t]
         assert [sa.deger(x) for x in zamanlar] == [sb.deger(x) for x in zamanlar]
     assert any(seri_degeri(hipotez, kimlik, x, y) != seri_degeri(hipotez, yeni, x, y)
-               for x in izgara if x > kesim + 40 * H4), "kurulum: gelecek degisimi gelecegin kosulunu degistirmeli"
+               for x in izgara if x > kesim + (40 * H4 if hipotez != "H3" else pd.Timedelta(0))), \
+        "kurulum: gelecek degisimi gelecegin kosulunu degistirmeli"
+    gecmis_degerler = {repr(seri_degeri(hipotez, kimlik, x, y)) for x in gecmis}
+    if hipotez == "H3":
+        assert {"True", "False", "None"} <= gecmis_degerler, gecmis_degerler
+    # t'nin kendi bari: kosulun saglandigi bir barin (1d'de gunun son 4h barinin) fiyati degisince satir degisir.
+    td = next(x for x in izgara if seri_degeri(hipotez, kimlik, x, y) is True)
+    m3 = m.copy()
+    bari = pd.DatetimeIndex(m3["open_time"]) == (td if hipotez != "H3" else td + 5 * H4)
+    assert bari.sum() == 1
+    for alan in ("open", "high", "low", "close"):
+        m3.loc[bari, alan] = m3.loc[bari, alan] * (0.4 if hipotez == "H1" else 4.0)
+    bozuk = veri(m3, f.copy(), b, s, ham=True, funding_yok=fy)
+    assert seri_degeri(hipotez, bozuk, td, y) is False
     assert len(gecmis) > 100
 
 
@@ -447,15 +488,16 @@ def test_G11_onbellekten_baska_tur_ya_da_kimlik_donerse_reddedilir(dunya_k):
 def test_tek_kaynak_kapinin_kosul_reddi_kosul_serisiyle_tutarli(dunya_k, hipotez):
     """Kapinin olay rolunde `SinyalKosuluSaglanmadi` olan bar kosul serisinde `False`, `SinyalPenceresiTamDegil` olan
     bar `None` (sinyal bari ve plan gecildiyse); onayli bar `True`. Ayni dunya, ayni yapilandirma."""
-    kimlik, _ = dunya_k
+    kimlik, _ = _dunya_icin(hipotez, dunya_k)
     izgara = _izgara(hipotez, kimlik)
     capa = pd.DatetimeIndex([t - (1 + i % 12) * H4 for i, t in enumerate(izgara)]) if hipotez == "H1" else None
     kapi = pozisyon.kapi_serisi(hipotez, _y(hipotez), "olay", kume="KESIF", **kimlik, capa=capa)
     kosul = pozisyon.kosul_serisi(hipotez, _y(hipotez), kume="KESIF", **kimlik, capa=capa)
-    gorulen = set()
+    gorulen, degerler = set(), set()
     for t in izgara:
         s = _cagir(kapi.sonuc, t)
         d = kosul.deger(t)
+        degerler.add(repr(d))
         if isinstance(s, pozisyon.SinyalKosuluSaglanmadi):
             assert d is False
             gorulen.add("False")
@@ -464,8 +506,9 @@ def test_tek_kaynak_kapinin_kosul_reddi_kosul_serisiyle_tutarli(dunya_k, hipotez
             gorulen.add("None")
         elif isinstance(s, pozisyon.OnaylanmisPozisyon):
             assert d is True
-    # Bu dunyada H3 kosulu hesaplanabildigi her barda saglaniyor (H3 kesiti); kurulum yalnizca `None`u ister.
-    assert ({"False", "None"} if hipotez != "H3" else {"None"}) <= gorulen
+    # P2c-2 (D-B2): H3 330 gunluk dunyada; uc hipotezde de iki ret sinifi, H3'te ayrica `True` gorulur.
+    assert {"False", "None"} <= gorulen
+    assert hipotez != "H3" or "True" in degerler
 
 
 # --- Tarama: tek kaynak (G1) ---------------------------------------------------------------------------------------
