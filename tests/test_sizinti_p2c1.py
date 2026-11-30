@@ -909,13 +909,13 @@ def test_dizi_ikinci_dunya_kaynak_ile_referans_kosulu_ayni_dizi(hipotez, i):
 # HEDEF 5 / geleceğe bakis: seri, kapi ve referans arasi tutarlilik
 # =====================================================================================================================
 
-@pytest.mark.parametrize("hipotez,i", [("H1", -1), ("H2", -1), ("H3", -1), ("H3", 0)])
-def test_uc_yol_kapi_seri_referans_son_yapilandirma_ikinci_dunya(hipotez, i):
+@pytest.mark.parametrize("hipotez,y_no", [("H1", -1), ("H2", -1), ("H3", -1), ("H3", 0)])
+def test_uc_yol_kapi_seri_referans_son_yapilandirma_ikinci_dunya(hipotez, y_no):
     """G19 / tek kaynak: ikinci dunya ve SON yapilandirma. Kapinin olay rolunde SinyalKosuluSaglanmadi -> False,
     SinyalPenceresiTamDegil -> None, kosuldan SONRAKI adimlarin retleri (UygunDegil, FundingTamDegil) ve onayli
     pozisyon -> True. Izgaranin her 11. bari referansla ayni."""
     kimlik, _ = dunya(652, "2021-02-01", "2021-12-27 20:00" if hipotez == "H3" else "2021-09-30 20:00")
-    y = _y(hipotez, i)
+    y = _y(hipotez, y_no)
     izgara = _izgara(hipotez, kimlik)
     capa = pd.DatetimeIndex([t - (1 + i % 12) * H4 for i, t in enumerate(izgara)]) if hipotez == "H1" else None
     kapi = pozisyon.kapi_serisi(hipotez, y, "olay", kume="KESIF", **kimlik, capa=capa)
@@ -930,7 +930,7 @@ def test_uc_yol_kapi_seri_referans_son_yapilandirma_ikinci_dunya(hipotez, i):
         elif isinstance(s, pozisyon.SinyalPenceresiTamDegil):
             assert d is None, (hipotez, _tur(d))
     # P2c-2, D-B2: H3'un son (en siki) yapilandirmasi sentetik dunyada saglanmaz; `True` ilk yapilandirmada gorulur.
-    assert hipotez != "H3" or {kosul.deger(t) for t in izgara} == ({True, False, None} if i == 0 else {False, None})
+    assert hipotez != "H3" or {kosul.deger(t) for t in izgara} == ({True, False, None} if y_no == 0 else {False, None})
     for i in range(0, len(izgara), 11 if hipotez != "H3" else 1):
         t = izgara[i]
         c = None if capa is None else capa[i]
