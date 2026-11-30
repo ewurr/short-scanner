@@ -305,6 +305,56 @@ def _kaynak_denetimi(kosul, karar, *, beklenen: tuple) -> str | None:
     return None if None in bulunan else bulunan[0]
 
 
+class DiziIzi:
+    """Dizinin `kosul` ve `karar` cagrilarinin GOZLEMCISI (P2c-2; tasarim 2.1, kararlar A4). Yalnizca gercek veri dizi
+    esitligi (`esitlik_dizi.py`) ve testler kullanir; imzali kaynaklar ve KESIF disinda kabul edilmez. Yalnizca bellekte
+    yasar: yazilmaz, sayisi raporlanmaz (`__repr__` boyut vermez, `__len__` yok). Bir iz tek bir diziye baglanir."""
+
+    __slots__ = ("_DiziIzi__kayitlar", "_DiziIzi__bagli")
+
+    def __init__(self):
+        self.__kayitlar: list = []
+        self.__bagli = False
+
+    def __repr__(self) -> str:
+        return "DiziIzi()"
+
+    def __reduce__(self):
+        raise TypeError("DiziIzi serilestirilemez (yalnizca bellekte yasar).")
+
+    def kayitlar(self) -> tuple:
+        """Cagri sirasiyla (t, "kosul" | "karar", capa, sonuc). `sonuc`: donen nesne ya da ("hata", sinif, mesaj)."""
+        return tuple(self.__kayitlar)
+
+    def _bagla(self) -> None:
+        if self.__bagli:
+            raise ValueError("DiziIzi tek bir diziye baglanir; yeni iz kurulmali.")
+        self.__bagli = True
+
+    def _sar(self, ad: str, fonk):
+        """Ayni argumanlarla AYNI nesneyi cagirir; donen nesneyi ya da istisnayi degistirmeden gecirir."""
+        def izli(t, capa):
+            try:
+                sonuc = fonk(t, capa)
+            except Exception as hata:
+                self.__kayitlar.append((t, ad, capa, ("hata", type(hata), str(hata))))
+                raise
+            self.__kayitlar.append((t, ad, capa, sonuc))
+            return sonuc
+
+        return izli
+
+
+def _iz_bagla(iz, kosul, karar, *, aile, kume):
+    """`iz` verildiyse iki cagrilabilirin gozlemcili halleri. Yalnizca imzali kaynak ailelerinde ve KESIF'te."""
+    if type(iz) is not DiziIzi:
+        raise TypeError(f"olay_dizisi: `iz` DiziIzi olmali; verilen {type(iz).__name__}.")
+    if aile is None or kume != "KESIF":
+        raise TypeError("olay_dizisi: `iz` yalnizca imzali kaynaklarla ve KESIF kumesinde kabul edilir (P2c-2).")
+    iz._bagla()
+    return iz._sar("kosul", kosul), iz._sar("karar", karar)
+
+
 def _izgara_denetimi(ad: str, indeks: pd.DatetimeIndex, donem_bas, donem_son, *, kume: str, sembol: str,
                      donem_no: int) -> None:
     """Imzali kaynaklarda `zamanlar` hipotez izgarasinin (`pozisyon.hipotez_izgarasi_barlari`) TAMAMI, donem sinirlari da
@@ -327,7 +377,7 @@ def _izgara_denetimi(ad: str, indeks: pd.DatetimeIndex, donem_bas, donem_son, *,
 
 
 def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int, kosul, karar,
-                sembol: str, kume: str, donem_no: int, donem_baslangic, donem_bitis) -> DiziSonucu:
+                sembol: str, kume: str, donem_no: int, donem_baslangic, donem_bitis, iz=None) -> DiziSonucu:
     """Bir (sembol, donem, kume, yapilandirma) dizisinde olaylari sirayla bulur (on-kayit §5 rev.11).
 
     `sembol`, `kume`, `donem_no`: dizinin KIMLIGI; zorunludur (bulgu K-B1). Cagri bu ucluyu
@@ -367,6 +417,8 @@ def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int
     kosulla ayni kaynaktan gelen kosul serisi), `karar` YALNIZCA `pozisyon.karar_kaynagi(...)`
     (`olay_karari`) olabilir ve ikisinin kimligi dizinin argumanlariyla aynidir (`_kaynak_denetimi`).
     Keyfi cagrilabilir yalnizca pytest testinde kabul edilir.
+
+    `iz`: istege bagli gozlemci (`DiziIzi`; P2c-2). Yuruyusten once baglanir, ciktiyi degistirmez.
 
     Doner: `DiziSonucu` (olaylar ve retler). Getiri hesaplanmaz, deger raporlanmaz.
     """
@@ -409,6 +461,8 @@ def olay_dizisi(hipotez, yapilandirma, zamanlar, bar: str, *, birincil_ufuk: int
             raise pencere_modulu.DonemDisiSinyal(
                 f"olay_dizisi: {t} bari {kume!r} kumesinin ([{kume_bas}, {kume_son}]) icinde degil; kumeler "
                 "arasi veri odunc alinmaz (on-kayit §3).")
+    if iz is not None:
+        kosul, karar = _iz_bagla(iz, kosul, karar, aile=aile, kume=kume)
     dizi_kimligi = (sembol, kume, donem_no)
     son_olay = None          # bekleme suresinin cikti olay bari
     izleme_pump = None       # H1: yuruyen izlemenin pump bari
