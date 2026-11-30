@@ -5392,6 +5392,182 @@ Gündem, F2-K'de ya da F2-R'den önce çıkacak başka kilitli dosya değişikli
 
 F2-0 kapandı. Sıradaki tur P2c-1'dir (`plan_f2.md`).
 
+### 16.2 P2c-1: koşul serisi
+
+**§16.1 için iki not.**
+- "§16.1'deki kapanış takımı satırında 'CLAUDE.md'yi okuyan testler' ifadesi geçiyor; CLAUDE.md'yi içerik olarak okuyan test yoktur. Hedefli koşu RESULTS ve ön-kaydı okuyan dört dosyadan oluşuyordu (`test_onkayit_ozeti`, `test_rev10_kalan_bulgular`, `test_skaler_referans_dayanilan`, `test_sizinti_perf2b0`)."
+- "`7fb70d2`'de CLAUDE.md'ye yazılan git istisnası cümlesi ('`sudo git` PowerShell'de geçer, Bash'te reddedilir') `kanca_sudo.py` sınamasına göre eksiktir: `sudo` istisnası iki yönlüdür. Düzeltme F2-R öncesi kilit oturumu gündeminde (madde 4, D-B8 (F2-0))."
+
+F2'nin ikinci turu (`plan_f2.md` tur 2). Üç aşama vardı (tasarım notu; kod, test ve eşitlik; kapanış), her biri ayrı bir oturumda, kilit kapalı. Getiri, sinyal değeri, olay sayısı ve koşulun doğru olduğu bar sayısı hesaplanıp yazılmadı. Onay koşusu açılmadı, C1/C2 verisi okunmadı. Kilitli dosyalara dokunulmadı.
+
+#### Tasarım ve kararlar
+
+- **Onaylı tasarım notu:** `D:\Projeler\prompts\p2c1_tasarim.md`, SHA256 `ac7743c6c654eba346886d1b1bc1eb202b87373ef3cbd686a91e3b01b9abb465`. Not değiştirilmedi.
+- **Araştırma tarafının kararları:** `D:\Projeler\prompts\p2c1_kararlar.md`, SHA256 `369416360ac02f7f3c948a955cfa2cd6f9b7eada59f1a08b55187076c5cf2464`. Notla çeliştiği yerde kararlar geçerlidir (A1–A5, B, D, E). İki SHA aşama 2'nin ve aşama 3'ün başında doğrulandı.
+- **A2 için 2026-11-25 kararı.** Kararlar A2'nin "`karar`, `pozisyon.olay_karari`'nın kendisi olmalıdır (`is` ile)" maddesi dizinin `karar(t, capa)` çağrı biçimine uymuyordu. Alıntı:
+  > "1. seçenek (KararKaynagi) uygulansın, şu şartlarla: (a) karar_kaynagi'nın parametreleri yalnızca kimliktir: hipotez, yapılandırma, kume, sembol, donem_no. Ufuk, bar türü, rol ve eşikler parametre olarak alınmaz. __call__ bunları config'deki ön-kayıt sabitlerinden ve rol="olay" ile kendisi verir; çağıran değiştiremez. (b) __call__ yalnızca pozisyon.olay_karari'nı çağırır. İkinci bir karar yolu ya da kapının iç adımlarına doğrudan bir çağrı yoktur. Tek kaynak taramasına eklenir. (c) Korumalar KosulKaynagi ile aynıdır: imzalı, değiştirilemez, kopyalanamaz. Dizi isinstance ile birlikte kimliğin kendi argümanlarıyla eşitliğini de denetler. KESIF'te pytest dışında başka bir nesne TypeError alır. Onay kümesinde bu turda yalnızca pytest kabul edilir (kararlar A1 ile aynı). (d) Sentetik test: aynı dünyada dizi, karar_kaynagi ile ve testlerdeki iki argümanlı sarmalayıcıyla aynı olay zamanlarını, çapaları ve retleri verir. (e) Kararlar dosyasının A2'sindeki "is ile" ifadesi çağrı biçimine uymuyordu. Araştırma tarafı bunun yerine bu kararı verdi. Kararlar dosyası değiştirilmez; bu karar alıntıyla durum dosyasına ve §16.2'ye yazılır."
+
+#### Uygulama
+
+- **Koşul serisi** (`a3ea8b5`): `pozisyon.kosul_serisi` → `KosulSerisi`. Olay rolünün koşulu tek yerde, `pozisyon._olay_kosulu`'nda; kapının olay rolü ve koşul serisi aynı fonksiyonu çağırıyor. H1 pump değerleri tek yardımcıdan geliyor (`_h1_pump_degerleri`, A3). Korumalar `KapiSerisi` ile aynı (G11): değiştirilemez, imzalı; her okumada erişim, grup ve dönem işareti denetimi. Anahtarda ufuk alanları yok (kararlar B 4; koşul ufka bağlı değil), `"kosul_serisi"` öneki kapı anahtarlarından ayırıyor.
+- **Dizi kaynakları** (`410dcef`): `KosulKaynagi` ve `KararKaynagi`. `dizi.olay_dizisi`'ne yalnızca girdi denetimi eklendi (`_kaynak_denetimi`); yürüyüşe dokunulmadı. `git diff bd36b85 e88bb42 -- data/dizi.py` yalnızca bir import, `_kaynak_denetimi`, docstring paragrafı ve tek çağrıyı gösteriyor.
+- **Eşitlik betiği** (`27068d0`): `kosul` birimi dondurulmuş referansla karşılaştırıyor; H1 için `kosul_pump` birimi eklendi.
+- **Skaler koşul `data/`'dan kalktı** (`4897a1f`): `pozisyon.sinyal_kosulu`; `sinyal.kosullar_saglandi`, `h1_pump_saglandi`, `h1_pump_degerleri`, `_fiyatlari_dogrula`. Plan v3 G1'in geçici istisnası bitti. Hiçbir ara commit'te `data/` içinde iki koşul uygulaması birlikte karar vermedi: adım 1–3'te skaler `sinyal_kosulu`'nun `data/` içinde çağıranı yoktu ve adım 2'den beri dizi pytest dışında yalnızca `KosulKaynagi` kabul ediyordu.
+- **Çapalı koşul serileri için ayrı bellek** (`4a71159`, kararlar A5): `_CAPALI_KOSUL_BELLEGI`, `_CAPALI_KOSUL_HATALARI`, sınır `CAPALI_KOSUL_AZAMI_GIRDI = 32`. Gerekçe: yürüyüş aynı çapayı en çok 12 bar sorar ve kaynak son çapalı seriyi tutar; ayrı belleğin işi paylaşılan LRU'nun dolmasını önlemektir. Hata kuralları iki çift için aynı koddur ve testle gösterildi.
+- **Referans ve SABIT değişmedi:** `data/_skaler_referans.py` SHA256 `933983b51bd74ef23fb843bc6d1f5e5d9509240b47cdfc1b9bed3de202f7e1a9`. `git diff --stat bd36b85 e88bb42` referansı, `test_skaler_referans.py`'yi, `test_skaler_referans_dayanilan.py`'yi ve `seri_kurucu.py`'yi içermiyor.
+
+#### Değişen mevcut testler
+
+| Dosya | Değişiklik |
+|---|---|
+| `esitlik_yardimcisi.py` | `kaynak_kosulu` yardımcısı eklendi (`kosul_kaynagi` → koşul serisi; eski `sinyal_kosulu` ile aynı imza); `kosul_cagrisi(pozisyon, …)` ondan okuyor |
+| `tarama_yardimcisi.py` | `CIKIS_KAPI_DISI_DESENI` yeni iç adları, `KosulSerisi(` kurucusunu ve bellek adlarını kapsıyor (genişledi) |
+| `test_agsiz_liste`, `test_kb1_donem_kesimi`, `test_kesif_baglami`, `test_kume_bellegi`, `test_rev11_olay_dizisi`, `test_sizinti_f2_oncesi`, `test_sizinti_perf1`, `test_tur_saldirilari_s` | Yalnızca çağrı `pozisyon.sinyal_kosulu` → `kaynak_kosulu`; iddialar aynı |
+| `test_perf2b2_kapi_serisi` | G8 `_olay_kosulu_serisi` yerine koşul serisinden okuyor; karar adımı ve izinli çağıran listeleri yeni tek kaynağa göre; `sinyal_kosulu` geçici istisna satırı kalktı |
+| `test_perf2b2_esitlik_kapi` | Referans tarafı, `kosul_pump` eşitliği ve birimin örnek ile tohum kuralı |
+| `test_rev12_kontrol_kosulsuz` | `sinyal.kosullar_saglandi` → referansın kopyası |
+| `test_rev13_tepe_penceresi_hatasi` | Hata enjeksiyonunun yeri `_olay_degerleri` ve `h1_tepe_bar_sayisi`; ölçüt aynı |
+| `test_sizinti_koruma` | Kural referansın kopyasında ve `pozisyon._kosul_dizisi`'nde birlikte sınanıyor (sıkılaştı) |
+| `test_sizinti_rev1213` | Kontrol rolünde yasaklanan adlar yeni tek kaynağa göre; çağrı `kaynak_kosulu` |
+
+Metodoloji denetçisi geçirilen testlerde beklenti gevşemesi bulmadı.
+
+#### F2 gereksinimi 11: KAPANDI
+
+Araştırma tarafının kararı (2026-11-25; aşama 2'de sorulmuştu, kayda aşama 3'te, 2026-11-30'da geçti). Alıntı:
+> "Kabul; F2 gereksinimi 11 bu turda kapanır. Araştırma tarafının kararı, 2026-11-25. (c)'nin kanıtı iki parçalıdır. (i) Gerçek koşul kaynağıyla yazılan test: H3'te dönem içi bir boşluktan sonra koşul, pencereler eksik günü içerdiği sürece hesaplanamaz (None), dizi de tamlık gereği kesilir; yani boşluk dizinin süresini uzatamaz. (ii) Takvim kuralının kendisi lambda testiyle sınanır (test_rev13_h3_dizisi dosyasındaki ilgili testin tam adıyla). (a), (b) ve (d) gerçek kaynakla, ayırt edici biçimde sınandı. §16.2'de gereksinim 11 "kapandı" olarak, dört parçanın her biri test adıyla yazılır. Bu kararı alıntıyla durum dosyasına da yaz."
+
+| Parça | Test (`tests/test_p2c1_dizi_kaynagi.py`, aksi yazılmadıkça) |
+|---|---|
+| (a) bekleme | `test_F2_11_a_bekleme_izgara_zamaniyla_olculur` |
+| (b) H1 izleme penceresi | `test_F2_11_b_H1_izleme_penceresi_izgara_zamaniyla_olculur` |
+| (c) H3 dizisinin kesilmesi (i) | `test_F2_11_c_H3_dizisi_bosluklu_gunde_kesilir` (gerçek koşul kaynağı; tamlık kesmesi) |
+| (c) (ii) takvim kuralı | `tests/test_rev13_h3_dizisi.py::test_seride_bulunmayan_gun_diziyi_keser`, `::test_tek_gunluk_bosluk_da_diziyi_keser_sinir_durumu`, `::test_bosluk_sonrasi_bekleme_dolmussa_yeni_olay_olusur` (karşı örnek `::test_bitisik_seride_dizi_kesilmez_ilk_gun_tek_kalir`) |
+| (d) ufuk | `test_F2_11_d_ufuk_izgara_zamaniyla_olculur_aradaki_bosluk_cikisi_kaydirmaz`; ayrıca `tests/test_ileri_kayma_siniri.py` ve `tests/test_pencere.py::test_kesintiyi_asan_ufuk_ileri_kayar` |
+
+(d) çıkış barını `pencere.cikis_bari` üzerinden sınar, koşul kaynağını kullanmaz. (c) (i) testinin sınırı D-B1'de. `pytest.skip` dalı takımda devreye girmedi (`a3_02`, `a3_03`).
+
+#### Bilinen fark: 1d'de tolerans paylı t
+
+1d'de tolerans paylı t'de (gün açılışı + 30 sn) skaler `None` verir, seri yol `KeyError` ile durur (kararlar A4, kapalı yön; `tests/test_p2c1_kosul_serisi.py::test_A4_satiri_olmayan_t_dort_durum_ve_tolerans`). Araştırma tarafının kararı (2026-11-25; kayda 2026-11-30'da geçti). Alıntı:
+> "KeyError kabul (kararlar A4, kapalı yön); kod değişmez. Araştırma tarafının kararı, 2026-11-25. §16.2'ye bilinen fark olarak yazılır: 1d'de tolerans paylı t'de (gün açılışı + 30 sn) skaler None verir, seri yol KeyError ile durur. Erişilemezlik gerekçesi: F2'de dizi yalnızca hipotez ızgarasının barlarını sorar, ızgara barları da gün açılışına tam hizalıdır. Bunu gösteren bir test varsa adını yaz. Yoksa yaz: dizinin kosul'a verdiği bütün t'ler hipotez_izgarasi_barlari içindedir. Bu test yalnızca tests/'e dokunan ayrı bir commit olur; hedefli koşulur, sonucu kayda yazılır, tam takım bunun için yeniden koşulmaz (data/ değişmedi). F3 notu: gölge karşılaştırmasında bu yol oluşmaz, çünkü iki yol da aynı ızgarayı sorar. Skalerin bu t'de None vermesinin ön-kayıt §4 toleransıyla ilişkisi yorumlanmaz; referans dondurulmuştur. Bu kararı alıntıyla durum dosyasına da yaz."
+
+- Dizinin sorduğu t'leri sınayan bir test yoktu; `tests/test_p2c1_dizi_izgarasi.py` yazıldı (`ebca664`): `test_dizinin_kosula_verdigi_butun_t_ler_hipotez_izgarasinda` (H1, H2, H3) ve `test_tolerans_payli_1d_izgara_disaridan_verilirse_dizi_kosulu_sormadan_reddeder`. Hedefli koşu (yeni dosya ve tarama testleri): 162 passed, 1 skipped, `cikis=0` (`a3_20`). Dosyanın kendisi 4 passed.
+- **Testin gösterdiği ek olgu:** ızgara dışarıdan 30 sn kaydırılarak verilse bile dizi, koşulu sormadan `ValueError` veriyor (`pencere.donem_ici_mi`: "1d bar zamani gun acilisi olmali"). Testin ilk yazımı `KeyError` bekliyordu ve kaldı; beklenti buna göre düzeltildi (ilk koşu `a3_20_…_ilk_kosu.txt`). Denetçinin 8. başlıktaki "o durumda `KeyError` yukarı çıkar" ifadesi bu ölçüde doğru değil; hükmü (kapalı yön, sıradan yoldan ulaşılamaz) güçleniyor.
+
+#### Testler ve takım
+
+- **Takım** (`e88bb42`, `--grup 8`, araştırma tarafının terminalinde, `p2c1_kayit\a2_72_takim.txt`): 204 dosya, **5956 passed, 200 xfailed, 0 failed, 0 XPASS, 7 skipped**; dosyanın son satırı `cikis=0` (aşama 3'te doğrulandı); toplam 6111 s, tepe bellek 1789 MB (grup 0). Çıktı dosyası commit taşımıyor.
+- **Dosya 200 → 204:** `test_p2c1_kosul_serisi` (38 test), `test_p2c1_dizi_kaynagi` (26), `test_p2c1_capali_kosul_bellegi` (14), `test_sizinti_p2c1` (89: 85 geçen, 4 xfail). Silinen ya da adı değişen dosya yok. Geçen 5790 → 5956: yeni dosyalardan 163, kalan 3 mevcut dosyalardan.
+- **xfail 196 → 200:** dördü de `test_sizinti_p2c1.py`'de, strict: S-P2c1-1 `test_kosul_serisi_satir_ve_imzasi_birlikte_degistirilirse_okuma_reddedilmeli`; S-P2c1-2 `test_kaynak_yapilandirmasi_kimlikle_tutarsiz_kilinirsa_dogrulama_reddetmeli`; S-P2c1-3 `test_kaynagin_ic_bellegine_baska_seri_yerlestirilemez`; S-P2c1-4 `test_dizi_yalan_soyleyen_str_alt_sinifini_sembol_olarak_kabul_etmemeli`. Mevcut dosyalarda xfail işareti eklenmedi, kaldırılmadı (`git diff` ve adlı günlük karşılaştırması, `a3_03`; adlı son günlük P2b-2'ninkidir, oradaki 198'den eksik olan iki `test_sizinti_perf2b2` xfail'i §14.50'de kapananlardır).
+- **Atlanan 7 → 7:** hiçbiri yeni dosyada değil: `test_sizinti_f2_artiklar` (2), `test_sizinti_perf2b0` (1), `test_sizinti_f2_oncesi` (1), `test_agsiz_liste` (1), `test_sizinti_manifest` (2).
+- **Takımdan sonra eklenen testler** (yalnızca `tests/`; araştırma tarafının kararıyla takım yeniden koşulmadı): `ebca664` (yukarıda) ve `5cfed50` (D-B3; `test_p2c1_onay_kaynaklari.py` 6 test). Hedefli koşu 135 passed, `cikis=0` (`a3_22`).
+- `a2_41` ve `a2_42` ham çıktılarının sonunda birer başarısız test var (ikisi de test kusuruydu: ızgaranın kesilmesi; tarama testine takılan bir yorum). Düzeltmeleri `4897a1f`'dedir; iki test de takımda geçti.
+
+#### Sızıntı testçisi
+
+`tests/test_sizinti_p2c1.py` (yeni, 85 geçen, 4 xfail; mevcut dosyalara dokunulmadı). Tam rapor `p2c1_kayit\a2_60_sizinti_testcisi_raporu.md`. Dört bulgu da kasıtlı kod biçimi gerektirir (§14.46); gerileme değil, sıradan ya da kazara yoldan ulaşılamaz, işletimi engellemez. Düzeltilmez, strict xfail olarak kayıtta kalır. Ek gerekçe: eşitlik commit'i (`e88bb42`) değişmesin.
+
+| Kod | Özet |
+|---|---|
+| S-P2c1-1 | Satırı ve imzası birlikte değiştirilen koşul serisi okunur |
+| S-P2c1-2 | `kaynak_dogrula` yapılandırmanın kimlikle tutarlılığını yeniden hesaplamaz |
+| S-P2c1-3 | Kaynağın iç belleğine başka seri yerleştirilebilir |
+| S-P2c1-4 | Dizi `sembol` için `isinstance(str)` ister; `__eq__`'i yalan söyleyen alt sınıf geçer |
+
+**F2-K'de yeniden değerlendirilecek iki öneri (ajanın metni):**
+> S-P2c1-2: "İsteğe bağlı ucuz kapatma: `_imza_tutuyor` içinde `sinyal.yapilandirma_kimligi(hipotez, y) == kimlik[1]` denetimi."
+
+> S-P2c1-4: "Ucuz kapatma: dizide `type(sembol) is str`."
+
+#### Gerçek veri eşitliği
+
+`esitlik_kapi.py`, 8 sembol, KEŞİF, `e88bb42`, 7 işçi. Keşif kayıtları: `head_commit` `e88bb42`, `agac_temiz` True, `origin_main_esit` True, manifest `8de2bb35…`; numpy 2.4.4, pandas 2.3.3; genel tohum 20260911. CSV'ler `7d8d73d` (git'teki baytlar koşu çıktısıyla aynı, `a3_04`). Doğrulama betiği `p2c1_kayit\csv_dogrula.py` (SHA256 `9fc0e4e5…`), çıktı `a3_01`.
+
+| Birim | Tam bar (ilk yapılandırmalar) | Örnek kipi (27 yapılandırma) |
+|---|---|---|
+| `kosul` | 97.903 | 392.576 |
+| `kosul_pump` (yalnızca H1; `kosul`'un H1 satırlarıyla birim birim aynı sayı) | 45.189 | 162.638 |
+| Kapı (`olay`, `K1`, `K2`, `funding_satiri`) | 391.612 | 1.570.160 |
+| Toplam karşılaştırılan | 534.704 | 2.125.374 |
+| Uyuşmayan / beklenmeyen hata / hatalı birim | 0 / 0 / 0 | 0 / 0 / 0 |
+
+- Her birimde uyuşmayan, iki taraftaki beklenmeyen hata ve hatalı birim 0. Sayılar kararlar C'deki beklentiyle aynı. Koşu çıkışları `cikis=0` (`a2_70`, `a2_71`).
+- Onay yolu kanıtı: iki kipte de 24 (sembol, hipotez) çiftinin dördü "hayır": 1000WHYUSDT H1 ve H2, 1000XECUSDT H2, AERGOUSDT H2. §14.49'daki listeyle aynı.
+- **§14.49'daki koşul tabanı H1'de yalnızca çapalı (teyit) yolu kapsıyordu; pump koşulu gerçek veride ilk kez bu turda sınanır** (kararlar B 9). Ön-kayıt §9'daki 97.903 / 392.576 için revizyon gerekmez; tarihsel gerekçedir, kural değildir.
+- **Kanıtlamadığı (D-C8 (P2c-1)):** gerçek veride sınanan H1 teyit yolu çapa dizili seridir. F2'nin kullandığı tek çapalı seri, `KosulKaynagi`, `KararKaynagi` ve dizi çıktısı gerçek veride sınanmadı (P2c-2, G18). Dizi eşitliği bu turda sentetiktir.
+
+#### G15 ölçümü ve kestirim
+
+- **Resmî ölçüm ikincidir** (`a2_51`, `4a71159`, ağaç temiz, SOLUSDT dönem 0, KEŞİF, `kesif_kosusu` içinde; betik `p2c1_kayit\olcum_g15.py`, SHA256 `2d401041…`). İlk ölçüm (`a2_50`, `4897a1f`) A5'in gerekçesi olarak kayıtta kalır: H1'de ikinci yapılandırmada K1 serisi önbellekten gelmiyordu.
+- İkinci ölçümde üç hipotezde de K1 önbellekten geldi. **H1 "evet" verdiği için kapı tarafındaki çapalı olay serileri için ek bellek gerekmedi; paylaşılan LRU'da kalırlar. Araştırma tarafının bu konudaki ön kararı devreye girmedi.**
+- **Kestirim** (§14.40 formülü, ikinci yapılandırma süreleri, tek çekirdek; `a2_54`): H1 ≈ 7,8 saat, H2 ≈ 7,0 saat, H3 ≈ 1,2 saat; toplam ≈ 16 saat, yüklemeyle **≈ 0,9 gün** (§14.49: 7,8 gün). Süreç başına tepe bellek 243 MB. "Önbellekten" süresi bu ölçütün konusu değildir.
+- **Sınır (D-C7 (P2c-1)):** H1'in pump başına seri maliyeti bar sayısıyla değil pump sayısıyla ölçeklenir. Kestirim tek sembolden bar oranıyla taşınmıştır; pump'ı sık coinlerde düşük kalır.
+- **Yan kanal notu (araştırma tarafı, 2026-11-25). Alıntı:**
+  > "H1'in bütün roller toplamı artık pump başına kurulan koşul serilerini de içeriyor, bu yüzden toplam süre pump sayısıyla zayıf biçimde ilişkili. Bu, §14.48 D-C13 ile aynı sınıftır; seri başına maliyet yazılmadığı için toplamdan sayı çıkarılamaz. Önlem yok, not olarak kalır."
+
+  **Düzeltme (D-B4 (P2c-1)):** LRU evet/hayır biti, bilinen 32 sınırıyla birlikte H1'in pump ve teyit sayısına bir sınır verir (yalnızca KEŞİF, SOLUSDT dönem 0, tek yapılandırma). Araştırma tarafının notu bu ölçüde yanlıştı. Sızıntı kabul edildi; sınırın değerleri yazılmaz. Hiçbir eşik, seçim ya da onay etkilenmez.
+
+#### Metodoloji denetçisinin bulguları ve kararlar
+
+Denetim `e88bb42` kodu üzerinde salt okuma olarak yapıldı (komut çalıştırılamadı). Tam rapor `p2c1_kayit\a3_10_metodoloji_denetcisi_raporu.md`. Hüküm: **F2'yi durduran bulgu yok; D-A yok; §14.46'ya göre kodda düzeltilmesi zorunlu bulgu yok.** G1 bitmiş; tek koşul kaynağı; G10, G11, G16, G19, A3, A4, A5 karşılanmış (G16'nın H3 test kanıtı D-B2'deki sınırla); dizi yürüyüşü değişmemiş; S-P2c1-1…4 sınıflandırması doğru. Denetçinin doğrulayamadıklarından git farkı, SABIT testlerinin ve referansın değişmediği, CSV bayt eşitliği ana oturumda doğrulandı (`a3_00`, `a3_04`, `a3_06`). Kodlar bu tura aittir, "(P2c-1)" ile anılır.
+
+| Kod | Özet | Karar (araştırma tarafı, 2026-11-30) |
+|---|---|---|
+| D-B1 | `test_F2_11_c`'nin takvim kuralına ilişkin son iddiası boş doğru: boşluktan sonraki günler zaten `None`; takvim satırı silinse de test geçer. Ayırt edici olan yalnızca tamlık iddiasıdır | Yukarıdaki gereksinim 11 kararı kapsar: (c)'nin takvim kanıtı `test_rev13_h3_dizisi`'dir; `test_F2_11_c` yalnızca tamlık kesmesini gösterir. Bu bulgu için ayrı karar gerekmedi; test ve kod değişmedi, kayıtta kalır |
+| D-B2 | H3'te yeni sentetik testlerin çoğu (G16 dahil) boş ya da neredeyse boş. Sınandı (`a3_11`): sentetik dünyada ilk hesaplanabilir H3 barı ızgaranın 237. barı; kısa dünyada `False` hiç görülmüyor. Kalan kanıt gerçek veri eşitliği (H3: 7.525 ve 67.302 bar) ve mevcut H3 testleri | P2c-2 gereksinimi |
+| D-B3 | Onay kümesinde imzalı kaynaklar pytest dışında kabul ediliyor; A2 (c)'nin metni iki türlü okunabiliyor | Dar okuma; kod değişmez (aşağıda). F3 gereksinimi |
+| D-B4 | LRU evet/hayır çifti ve süreler H1 pump ve teyit sayısına sınır verir; "çıkarılamaz" gerekçesi yanlış | Not ve düzeltme (yukarıda); P2d ve F2-K gereksinimi |
+| D-C1 | F3'te referans koşulunu kabul etmek için `dizi.py` F2'den sonra değişecek (§9 "aynısıdır") | F3 gereksinimi |
+| D-C2 | Dizinin `zamanlar` ve dönem sınırları kaynağın kimliğine bağlı değil (önceden var) | P2c-2 |
+| D-C3 | `karar_kaynagi` olay rolü taramasından görünmüyor; kaynak iç adları desende yok | F2-K |
+| D-C4 | `KararKaynagi` taraması kara liste | Kayıtta kalır |
+| D-C5 | Ek bellek gerekçesindeki "satır başına yalnızca True / False / None" ifadesi yanlış; `KosulSerisi` zaman, sıra ve imza da tutar. Sınırlılık hükmü doğru | Kayıtta kalır |
+| D-C6 | F2 gereksinimi 12 `_CAPALI_KOSUL_HATALARI`'nı anmıyor | F2 gereksinimi 12 onu da kapsar |
+| D-C7 | G15 kestirimi pump yoğunluğunu tek sembolden ölçekliyor | Kayıtta kalır |
+| D-C8 | Gerçek veride tek çapalı seri, kaynaklar ve dizi sınanmadı | Kayıtta kalır (P2c-2, G18) |
+| D-C9 | Bayat metinler; `sinyal.py:59`, `pozisyon.py:417` SABIT, `split.py:1698` GUVENLIK içinde, dokunulmaz | Kayıtta kalır |
+
+**D-B3 kararı (alıntı):**
+> "Dar okuma geçerli (1. seçenek); kod değişmez. Araştırma tarafının kararı: A2 (c)'nin metni iki türlü okunabiliyordu, amacı A1 ile aynıydı, yani keyfî çağrılabilirleri pytest'e bağlamak. İmzalı kaynaklar keyfî değildir. Gerekçe: C1/C2'de kaynaklar açık onay koşusu ve onay izni olmadan veri okuyamaz; erişim denetimi her okumada çalışır. Bunu gösteren mevcut testin adını yaz: onay kümesi için kurulan bir KosulKaynagi ya da KararKaynagi, açık onay koşusu dışında okunduğunda reddedilir. Böyle bir test yoksa yalnızca tests/'e dokunan ayrı bir commit'le yaz; hedefli koş, sonucu kayda geçir; tam takım bunun için yeniden koşulmaz. F3 gereksinimi (§16.2'ye): onay koşusunda hükmü veren dizi çağrısı, koşulu ve kararı yalnızca referanstan alır (ön-kayıt §9 rev.14). Seri kaynaklarla üretilen dizi çıktısı yalnızca gölge karşılaştırmasında kullanılır ve hükme giremez. Bu, F3 koşucusunda kodla doğrulanır. Bu kararı ve A2 (c)'nin belirsizliğini alıntıyla durum dosyasına ve §16.2'ye yaz."
+
+Mevcut test `test_sizinti_p2c1.py::test_onay_kosusu_kapaninca_icinde_olusan_kaynak_ve_seri_okunamaz` yalnızca `KosulKaynagi`'nı ve C2'yi kapsıyordu. `KararKaynagi` ve C1 için test yoktu; `tests/test_p2c1_onay_kaynaklari.py` yazıldı (`5cfed50`): `test_onay_kaynagi_acik_onay_kosusu_disinda_okunamaz` (C1, C2; okunmuş ve hiç okunmamış kaynak) ve `test_dizi_onay_kaynaklariyla_acik_onay_kosusu_disinda_kosamaz` (dizi hatayı ret olarak yutmaz).
+
+#### Yeni gereksinimler
+
+- **P2c-2:**
+  - Dizi eşitliğinde çapasız H1 serisinin hata yüzeyi için G10 kuralı (kararlar B 10).
+  - D-B2: H3 sentetik testleri en az 330 günlük dünyayla koşulur; `True` ve `False`'un görüldüğü sınanır, kaç kez görüldüğü yazılmaz.
+  - D-C2: dizinin `zamanlar`'ı `hipotez_izgarasi_barlari` ile, dönem sınırları tabloyla bağlanır.
+  - Çift tablosu (kararlar B 7) yalnızca G15 gerektirirse.
+- **P2d ve F2-K** (D-B4; alıntı): "ölçüm betikleri, bilinen bir sınırla birlikte olay, pump ya da çapa sayısı hakkında bilgi veren önbellek isabet bitlerini ya da sayaçlarını yazmaz. Önbelleğin çalıştığı yalnızca süreyle ya da olaydan bağımsız bir rolle (örneğin K1) gösterilir."
+- **F2-K:**
+  - `events/` ve `study/` `data/sinyal.py`'deki skaler değer fonksiyonlarını (`sinyal_degerleri`, `capasiz_pencere_degerleri`, `gecersizlik_seviyesi`, pencere kurucuları) çağırmaz; tarama testiyle (kararlar B 3). Kaldırılmaları ayrı bir tura kalır.
+  - D-B7 (F2-0) gereksinimi (b), dizinin pytest dikişini de kapsar (kararlar B 2).
+  - S-P2c1-2 ve S-P2c1-4'ün iki önerisi yeniden değerlendirilir.
+  - D-C3: olay rolü taraması `karar_kaynagi`'nı ve kaynak iç adlarını kapsar.
+- **F2 gereksinimi 12** artık `_CAPALI_KOSUL_HATALARI`'nı da kapsar (D-C6).
+- **F3:**
+  - A1: dizinin referans koşuluyla çağrılması keyfî bir çağrılabilirle değil, kaynağın kimliğinin kodda doğrulanmasıyla yapılır (örnek: `__module__`, `__qualname__` ve modül dosyasının SHA256'sı `933983b5…`). Mekanizma F3 koşucusunun tasarımında seçilir.
+  - D-B3: onay koşusunda hükmü veren dizi çağrısı koşulu ve kararı yalnızca referanstan alır; seri kaynaklarla üretilen dizi çıktısı yalnızca gölge karşılaştırmasında kullanılır ve hükme giremez. Kodla doğrulanır.
+  - D-C1: dizi kurallarının yürüyüşü F2-R commit'i ile F3 arasında birebir aynıdır (fonksiyon kaynağı SHA'sı ya da AST eşitliğiyle sınanır); yalnızca girdi denetimi değişebilir.
+
+#### F2-R öncesi kilit oturumu gündemine eklenenler
+
+§16.1'deki 1–5'e ek:
+
+6. **Rev.16 — §9 gölge denetiminin kapsamı:** koşul serisi ve dizi çıktısı; uyuşmazlığın işlenmesi (kararlar B, belirsizlik 8). Metni araştırma tarafı yazar.
+7. **CLAUDE.md — koşul serisi:** `p2c1_tasarim.md` §9'daki altı ifade (§5 "Tek seri kapı", F3 cümlesi ve dönem işareti; §7 `sinyal.py`, `pozisyon.py`, `dizi.py` satırları). Nihai metin P2c-2 ve F2-K'den sonra yazılır.
+
+#### §14.51 F2 gereksinimlerinin durumu
+
+- **Kapandı:** 8'in P2c-1 kısmı (koşul serisi aynı kapı modülünde, aynı seri kurucularıyla; skaler `sinyal_kosulu` `data/`'dan kalktı; gerçek veri koşul eşitliği 0 uyuşmayan) ve 11.
+- **Açık:** 8'in kalanı (dizi kuralları ve iki aşamalı akış, K2 bitleri, gerçek pump çapaları: P2c-2; süreç havuzu: P2d), 1–7, 9, 10, 12 (kapsamı genişledi), 14.
+
+**Commit'ler (P2c-1):** `a3ea8b5`, `410dcef`, `27068d0`, `4897a1f`, `4a71159`, `e88bb42` (eşitlik commit'i), `7d8d73d` (eşitlik CSV'leri), `ebca664`, `5cfed50` (testler); bu kayıt.
+
+P2c-1 kapandı. Sıradaki tur P2c-2'dir (`plan_f2.md`).
+
 ## Değişiklik kaydı
 
 - 2026-09-19: §14.5'teki **değer düzeyindeki analiz** çıkarıldı; **işaret sayımı (18/5)
