@@ -5568,6 +5568,158 @@ Mevcut test `test_sizinti_p2c1.py::test_onay_kosusu_kapaninca_icinde_olusan_kayn
 
 P2c-1 kapandı. Sıradaki tur P2c-2'dir (`plan_f2.md`).
 
+### 16.3 P2c-2: dizi kuralları ve iki aşamalı akış
+
+F2'nin üçüncü turu (`plan_f2.md` tur 3), P2c'nin ikinci ve son parçası. Üç aşama vardı (tasarım notu; kod, test ve eşitlik; kapanış), her biri ayrı oturumda, kilit kapalı. Getiri, sinyal değeri, olay sayısı, pump sayısı ve koşulun doğru olduğu bar sayısı hesaplanmadı, yazılmadı. Örnekleme koşulmadı, istatistik hesaplanmadı. Onay koşusu açılmadı, C1/C2 verisi okunmadı. Kilitli dosyalara, SABIT listesine ve `data/_skaler_referans.py`'ye dokunulmadı. Ham çıktılar `D:\Projeler\prompts\p2c2_kayit\` altında.
+
+#### Tasarım ve kararlar
+
+- **Onaylı tasarım notu:** `D:\Projeler\prompts\p2c2_tasarim.md`, SHA256 `69ecee72e72605cfec49fdcab196cb0de5cb6c8de877076fbd4ee3304c7f10ab`. Not değiştirilmedi.
+- **Araştırma tarafının kararları:** `D:\Projeler\prompts\p2c2_kararlar.md`, SHA256 `61031bc6d99c00fbfb4741f64fffa12ca626a9a8b4cfff96fd7b2a1252b3ef28` (S1–S14, B, A1–A4, D, E, F). Notla çeliştiği yerde kararlar geçerlidir. İki SHA aşama 2'nin ve aşama 3'ün başında doğrulandı.
+- **S9: K1'in olay kapsamı.** Kullanıcının kararı (2026-11-30, hiçbir sonuç görülmeden). Alıntı:
+  > "Bir bar K1 adayı olabilmek için aynı coinin o hipotezdeki (aynı yapılandırmanın) bütün oluşmuş olaylarına, dönemden bağımsız olarak birincil ufuk mesafesinden yakın olmamalıdır. Başka coinlerin olayları K1 adaylığını etkilemez. Mesafe zamanla ölçülür (§14.47), ızgara sırasıyla değil."
+
+  Ön-kayda F2-R öncesi kilit oturumunda Rev.16 ile girer (gündem madde 8). Kodda `ornekleme.py`'deki "BELIRSIZDIR … DARALTILMAZ" açıklaması kalktı; yeni metin karara ve yazılacak Rev.16'ya atıf yapıyor.
+- **Araştırma tarafının kapanış kararları (2026-11-30; aşama 3'te iletildi).** Alıntılar:
+  > "k1_adaylari performansı F2-K gereksinimidir. Örnekleme G15 kestirimine dahil değil; kestirim bu ölçüde eksiktir ve §16.3'te böyle yazılır. F2-K'de, ornekleme.py'nin F2-R'de SHA ile sabitlenmesinden önce: (a) gerçek ölçekte maliyet ölçülür (olay sayısı yazılmadan, yalnızca toplam süre); (b) gerekirse K1 adaylığı seri hâle getirilir ve eski yolla sentetik ve gerçek veride eşitliği gösterilir. Kural değişmez, yalnızca uygulama değişir."
+
+  > "S-P2c1-4'ün kapanması kabul. D-C2'nin yan etkisi; strict xfail işaretinin kaldırılması doğru. §16.3'te kapanış nedeni ve testin adı yazılır."
+
+  > "e0cc0e6 ve a12b37b: "ara commit kırmızıdır" diye, düzelten commit'lerle birlikte kayda geçer (§14.49'daki 388ff01 gibi)."
+
+  > "D-B2 sınırı (H3'ün en sıkı yapılandırması sentetik dünyada hiç sağlanmıyor): kabul; kayıtta kalır. Bütün yapılandırmaların gerçek veri kanıtı dizi eşitliğindedir."
+
+  > "Hedefli koşunun zaman aşımıyla iki parça olması: kayda geçer; tam takım bütün dosyaları kapsıyor."
+
+#### Uygulama
+
+- **Yürüyüş kesitinin SHA testi** (`96a6000`, koddan önce): `tests/test_p2c2_yuruyus_kesiti.py`. `olay_dizisi`'nin `dizi_kimligi` atamasından `return`'e kadar AST aralığı ve yürüyüşün kullandığı 13 tanım (LF, SHA256; yöntem `test_skaler_referans_dayanilan.py` ile aynı). Aşama 3'te doğrulandı (`a3_11`): test dosyası `f670c18..bfe466c` aralığında yalnızca `96a6000`'de değişti; `ozetler()` hem `f670c18` hem `bfe466c` metninde 14 değerin 14'ünde BEKLENEN'e eşit.
+- **Doğrulanmış referans kaynakları** (`2c4c63e`; S1, A1–A3): `data/referans_kaynagi.py`, `ReferansKosulKaynagi`, `ReferansKararKaynagi`. Referans modülünü çağıran yükler; `data/` yüklemez (AST testi: `exec`, `eval`, `importlib`, `__import__`, `runpy` yok). Kimlik kod düzeyinde: modül nesnesi ve `sys.modules` kaydı, dosya yolu, dosya SHA256'sı `933983b5…`, dosya derlenip çalıştırılmadan bütün fonksiyonların kod nesneleri, sabitleri ve bağları. Onay ayrı bir referans imzası taşır; dizi kabul eder, `onay_dogrula` reddeder. Bu yüzden referanstan gelen olay `ornekleme._olaylari_dogrula`, `ornekle`, `pozisyon_fiyatlari`, `mae` ve `funding.pozisyon_fundingi`'nde reddedilir (her biri ayrı testle). Referans kaynağı yalnızca KESIF'te kurulur; C1/C2'de pytest dahil `TypeError`. Karışık aile çifti `TypeError`. Modülde karar ya da koşul hesabı yok.
+- **D-C2** (`00527db`): dizinin `zamanlar`'ı `hipotez_izgarasi_barlari` ile tam eşitlikle, dönem sınırları tabloyla denetleniyor; lambda dikişi muaf.
+- **İz görünümü** (`7b5df02`; S4, A4): `DiziIzi` gözlemcidir; iz verilerek ve verilmeden çıktı birebir aynı (nesne ve istisna kimliği dahil). Yalnızca imzalı ailelerde ve KESIF'te kabul edilir. Yürüyüş kesitinin SHA'sı iz commit'inden sonra aynı.
+- **Olay kümesi ve K2 bit yolu** (`e0cc0e6`, düzeltme `2093697`): `data/olay_kumesi.py` (`SembolOlaylari`, `KumeOlaylari`), imzalı `pozisyon.K2BitDizisi`, `ornekleme.k2_adaylarini_kur` ve `k2_kontrol_pozisyonlari`. Olay kümesi önce, adaylık örneklemeden önce (ön-kayıt §6 rev.13); nesne yalnızca örneklenen adayda kurulur, kurulum hatası yukarı çıkar (`KontrolAdayiHatasi`, G9). K1 ve K2 ayıklaması pytest dışında yalnızca tam `KumeOlaylari` kabul eder. B grubu sembol K2 tablosunda reddedilir; B'nin bit dizisi veri yüklemeden satırsızdır. K1 S9'a göre.
+- **D-B2** (`a12b37b`, düzeltme `3e6d20d`): H3 sentetik dünyaları 330 gün; `True` ve `False`'un görüldüğü küme üyeliğiyle sınanır, sayı yazılmaz. G16'ya "t'nin kendi barı değişince satır değişir" iddiası eklendi.
+- **Gerçek veri dizi eşitliği betiği** (`f6f33a9`): `analysis/00_veri_denetimi/esitlik_dizi.py`; birimler `dizi`, `capa_dizisi`, `k2_bit`, ayrıca (sembol, hipotez) başına `OLAY_YOLU` (evet/hayır). Karşılaştırma bar başınadır; uyuşmazlık ve beklenmeyen hata yalnızca 0/1 yazılır (S6).
+- **Referans ve SABIT değişmedi** (`a3_05`, `a3_05b`): `data/_skaler_referans.py` SHA256 `933983b51bd74ef23fb843bc6d1f5e5d9509240b47cdfc1b9bed3de202f7e1a9`. Komut: `git diff --stat f670c18 bfe466c -- data/_skaler_referans.py data/seri_kurucu.py <kilitli dosyalar> tests/test_skaler_referans.py tests/test_skaler_referans_dayanilan.py` boş. (`a3_05`'teki "SABIT" başlıklı dosya listesi yalnızca "SABIT" metnini taşıyan dosyalardı ve `tarama_yardimcisi.py`'yi içeriyordu; fark komutu o listeye uygulanmadı. `tarama_yardimcisi.py` bu turda değişti, aşağıda. D-C6.)
+
+**Kırmızı ara commit'ler.** `e0cc0e6`, `tests/test_p2c2_olay_kumesi.py`'de bir sözdizimi hatasıyla itildi (test sonucu beklenmeden commit'lendi; kabuk kaçış karakterini yuttu); `2093697` düzeltti. `a12b37b`, `test_sizinti_p2c1.py`'de H3 parametre adının döngü değişkeniyle çakışması yüzünden bir kırmızı testle itildi (test kusuru); `3e6d20d` düzeltti. İki ara commit de kırmızıdır. `data/` ikisinde de etkilenmedi. Bundan sonra commit yalnızca yeşil hedefli koşudan sonra yapıldı.
+
+**Hiçbir ara commit'te `data/` içinde iki karar ya da iki koşul uygulaması birlikte karar vermedi:** referans kaynakları referansın kendi karar ve koşul fonksiyonlarını çağırır, `data/`'da hesap yoktur; çıktıları getiri ve örnekleme tarafına giremez.
+
+#### Değişen mevcut testler
+
+| Dosya | Değişiklik |
+|---|---|
+| `tarama_yardimcisi.py` | `REFERANS_KAYNAGI_DESENI` ve `referans_kaynagi_ihlalleri` (yeni; izinli dosyalar `data/referans_kaynagi.py`, `data/dizi.py`, `esitlik_dizi.py`); skaler referans izin listesine `data/referans_kaynagi.py` ve `esitlik_dizi.py`; çıkış deseni `K2BitDizisi`, `SembolOlaylari`, `KumeOlaylari` kurucularını ve iç adlarını kapsıyor (genişledi) |
+| `test_kimlik_havuz_girdisi.py` | `test_olayin_kendi_sembolu_daraltilmaz` → `test_baska_coinin_olayi_k1_e_verilemez` (S9; eski "daraltılmaz" iddiası yerine başka coinin olayı `ValueError`; sıkılaştı) |
+| `test_tur_saldirilari_s.py` | K1 olayları aday coinin adıyla kuruluyor (S9); iddialar aynı |
+| `test_p2c1_dizi_kaynagi.py` | D-C2: ızgara dilimi artık reddediliyor (`ValueError`, "izgara"), dizi ızgaranın tamamıyla koşuyor; D-B2: H3 330 günlük dünya, `{True, False, None}` görülür |
+| `test_p2c1_kosul_serisi.py` | D-B2: H3 330 gün, `True`/`False` zorunlu; G16'ya t'nin kendi barı iddiası |
+| `test_sizinti_p2c1.py` | S-P2c1-4'ün strict xfail işareti kaldırıldı (aşağıda); D-B2 dünyaları (H3), son yapılandırmada `False` ve `None` istenir |
+
+Hiçbir iddia gevşemedi (kararlar S11). **D-B2 sınırı (kabul, kayıtta kalır):** H3'ün son (en sıkı) yapılandırması sentetik dünyada hiç sağlanmıyor; iki testte ilk yapılandırma eklendi (`True` orada görülür). Bütün yapılandırmaların gerçek veri kanıtı dizi eşitliğindedir.
+
+**S-P2c1-4 kapandı.** `test_sizinti_p2c1.py::test_dizi_yalan_soyleyen_str_alt_sinifini_sembol_olarak_kabul_etmemeli`. Neden: D-C2'nin yan etkisi. `_izgara_denetimi` `donem_kaydi`'nı çağırıyor, o da `type(sembol) is str` istiyor; `str` alt sınıfı artık reddediliyor. Strict xfail işareti kaldırıldı, test geçiyor.
+
+#### Testler ve takım
+
+- **Takım** (`bfe466c`, `--grup 8`, araştırma tarafının terminalinde, `p2c2_kayit\a2_96_takim.txt`; ilk satır `bfe466c…`, son satır `cikis=0`): 213 dosya, toplanan 6422, **6209 passed, 206 xfailed, 0 failed, 0 XPASS, 7 skipped**; toplam 7506 s, tepe bellek 1792 MB (grup 0).
+- **Dosya 206 → 213** (`a3_04`): `test_p2c2_dizi_girdisi`, `test_p2c2_dizi_izi`, `test_p2c2_esitlik_dizi`, `test_p2c2_olay_kumesi`, `test_p2c2_referans_kaynagi`, `test_p2c2_yuruyus_kesiti`, `test_sizinti_p2c2`. Silinen ya da adı değişen dosya yok. (§16.2'deki takım 204 dosyaydı; 204 → 206 P2c-1'in takımdan sonraki iki dosyasıdır: `test_p2c1_dizi_izgarasi`, `test_p2c1_onay_kaynaklari`.)
+- **xfail 200 → 206** (adlı günlük karşılaştırması, P2c-1 `a2_72` günlükleriyle; `a3_03`): eksilen 1, S-P2c1-4 (yukarıda); eklenen 7, `test_sizinti_p2c2.py`'deki S-P2c2-1 (3 vaka), -2, -3, -4, -5. Başka xfail işareti eklenmedi, kaldırılmadı.
+- **Atlanan 7 → 7:** §16.2'deki yedi testin aynısı; hiçbiri yeni dosyada değil.
+- **Hedefli son koşu iki parça** (kayda geçer; tam takım bütün dosyaları kapsıyor): `a2_93` 1996 test, zaman aşımıyla kesildi (`cikis=124`), kesilene kadar başarısız yok; `a2_94` kalan dosyalar 843 passed, 5 skipped, 121 xfailed, `cikis=0`.
+
+#### Sızıntı testçisi
+
+`tests/test_sizinti_p2c2.py` (yeni; mevcut dosyalara dokunmadığı `git status`/`git diff --stat` ile doğrulandı). Tam rapor `p2c2_kayit\a2_90_sizinti_testcisi_raporu.md`. İlk koşuda iki kurulum hatası vardı (dünya varsayımları); ana oturumda yalnızca kurulum düzeltildi: 57 geçen, 7 xfail (`a2_92`). Beş bulgu da kasıtlı kod biçimi gerektirir (§14.46); strict xfail olarak kayıtta kalır, düzeltilmedi.
+
+| Kod | Özet |
+|---|---|
+| S-P2c2-1 | Referans modülü kaynak kurulduktan sonra değişirse `__call__` yakalamaz (doğrulama kurulumda ve her dizi girdisinde); 3 vaka |
+| S-P2c2-2 | `K2BitDizisi.zamanlar()` satır imzası denetlemez; pratik etki yok (adaylık `bit`/`bitler`'den) |
+| S-P2c2-3 | `K2BitDizisi`'nin bitleri ve imzaları gizli belirteçle birlikte yeniden hesaplanırsa okunur (S-P2c1-1 ile aynı sınıf) |
+| S-P2c2-4 | B'deyken kurulan satırsız dizi, grup kaydı A'ya dönerse tamlıktan geçer; A sembolü K2 havuzundan düşer |
+| S-P2c2-5 | `ornekleme._kume_dogrula` `isinstance(kume, str)` kullanır; `str` alt sınıfı küme adı kabul edilir (önceden var) |
+
+#### Gerçek veri dizi eşitliği
+
+`esitlik_dizi.py --etiket p2c2`, 8 sembol, KEŞİF, `bfe466c`, tam bar, 27 yapılandırma. Keşif kaydı: `head_commit` `bfe466c`, `agac_temiz` True, `origin_main_esit` True, manifest `8de2bb35…`; numpy 2.4.4, pandas 2.3.3; genel tohum 20260911. CSV'ler `13d1b72` (`esitlik_dizi_p2c2_tam.csv`, `esitlik_dizi_p2c2_kesif_kaydi_tam.csv`; git'teki baytlar koşu çıktısıyla aynı, `a3_07`). Doğrulama betiği `p2c2_kayit\csv_dogrula.py` (SHA256 `670b8f25…`), çıktı `a3_01`.
+
+| Birim | Birim sayısı | Karşılaştırılan bar | Uyuşmayan / beklenmeyen hata / hatalı birim |
+|---|---|---|---|
+| `dizi` (27 yapılandırma, bar başına: olay, ret sınıfı ve gerekçesi, çapa ya da "sorulmadı") | 270 | 881.127 | 0 / 0 / 0 |
+| `capa_dizisi` (H1 ilk yapılandırma, gerçek pump çapaları; G18) | 10 | 45.189 | 0 / 0 / 0 |
+| `k2_bit` (27 yapılandırma) | 270 | 881.127 | 0 / 0 / 0 |
+
+- Sayılar kararlar D'deki beklentiyle aynı. Koşu çıkışı `cikis=0` (`a2_97`).
+- **Olay yolu kanıtı:** 24 (sembol, hipotez) çiftinin dördü "hayır": 1000WHYUSDT H1 ve H2, 1000XECUSDT H2, AERGOUSDT H2. §14.49 ve §16.2'deki listeyle aynı.
+- **G18 / D-C8 (P2c-1) kapandı:** F2'nin kullandığı tek çapalı koşul serisi, tek çapalı kapı serisi, `KosulKaynagi`, `KararKaynagi` ve dizi çıktısı gerçek veride ilk kez sınandı; H1 olay rolü gerçek pump çapalarıyla.
+
+#### G15 ölçümü ve kestirim
+
+- Ölçüm `3e6d20d`'de (ağaç temiz, 8 sembol, tek toplam; `a2_80`, betik `p2c2_kayit\olcum_g15.py`, SHA256 `202b4cb6…`). Ondan sonra yalnızca `tests/` değişti. İkinci yapılandırma 191 s / 97.903 bar; tepe bellek 295 MB. K1 tam geçişi H1 34,6 / H2 34,9 / H3 6,5 s.
+- **Kestirim:** tek çekirdek ≈ 0,49 gün, yüklemeyle **≈ 0,69 gün** (§16.2: ≈ 0,9). Çift tablosu gerekmedi; akış ve önbellek ölçüme göre değişmedi.
+- **Kestirim eksiktir: örnekleme dahil değildir** (araştırma tarafının kararı, yukarıda). Sentetik ölçüm (`a2_81`): `k2_adaylarini_kur` 333 sembolde olay başına ≈ 0,037 s; `k1_adaylari` bar × olay ikili Python döngüsüdür (10.800 bar ve 200 parametre olayında 26 s). Gerçek ölçekte maliyeti F2-K'de ölçülür.
+- D-C7 (P2c-1) sınırı (H1 maliyeti pump sayısıyla ölçeklenir) 8 sembolle hafifledi, kalkmadı.
+
+#### Metodoloji denetçisinin bulguları
+
+Denetim `bfe466c` kodu ve `13d1b72` CSV'leri üzerinde salt okuma olarak yapıldı (komut çalıştırılamadı). Tam rapor `p2c2_kayit\a3_10_metodoloji_denetcisi_raporu.md`. Hüküm: **D-A yok; §14.46'ya göre kodda düzeltilmesi zorunlu bulgu yok.** Referans kaynağının doğrulaması, çıkışın kapalılığı, yalnızca KESIF kuralı, iki aşamalı akış ve K2 adaylığı (ön-kayıt §6–§7, rev.13), S9, yan kanallar (S6), SABIT ve referans, D-C2 ve geleceğe bakış başlıklarında bulgu yok. S-P2c2-1…5 sınıflandırmasına katılıyor. Denetçinin doğrulayamadıkları ana oturumda doğrulandı: D-C3 (`a3_11`), D-C6 (`a3_05b`). Kodlar bu tura aittir, "(P2c-2)" ile anılır. Kararlar araştırma tarafınındır; aşağıdaki son sütun denetçinin önerisidir.
+
+| Kod | Özet | Denetçinin önerisi |
+|---|---|---|
+| D-B1 | İzin KESIF kuralı `dizi.py:352`'de. Rev.16 madde 6'da gölge birimi "bar başına iz" seçilirse F3 izi C1/C2'de ister; `dizi.py` F2-R'den sonra değişmek zorunda kalır (S3 ve §9 "aynısıdır" ile çelişir) | Kod şimdi değişmez. Gölge biriminin kararı F2-R'den önce; gerekirse kural F2-K'de `dizi.py` dışına taşınır. D-C1 (P2c-1) kapanışı bu koşulla yazılır (aşağıda) |
+| D-C1 | Referansa `esitlik_kapi._referans_modulu` ile ad anmadan ulaşılır (`events/`/`study/` betiği içe aktarırsa tarama yakalamaz); onay imzasız ama `p0`, `p1`, `funding_toplami` alanları doğrudan okunabilir | Kayıt; F2-K taraması |
+| D-C2 | `ornekleme._olay_listesi`'nin pytest dikişi D-B7 (F2-0) (b) kapsamına girmeli | Kayıt; F2-K |
+| D-C3 | Yürüyüş kesitinin `f670c18` kökeni ve sonradan değişmediği; `_olay_dogrula`'nın kalanı, kesit öncesi döngü ve `pencere` yardımcıları kesit dışında | Köken ve değişmezlik ana oturumda doğrulandı (`a3_11`). Kesit dışı kural kodu F2-R'de tam dosya SHA'larıyla (S3) kapanır; `pencere.py`'nin S3 listesine girip girmeyeceği F2-R öncesi sorulur |
+| D-C4 | `KumeOlaylari` imzası sembol değerlerini bağlamıyor (`object.__setattr__` gerekir) | Kayıt (kasıtlı; xfail sınıfı) |
+| D-C5 | F3'te K2 nesnesi ve olay kümesi için referans yolu `pozisyon.py` ve `olay_kumesi.py`'de açılmalı; `ornekleme.py` değişmeden mümkün | F3 gereksinimi |
+| D-C6 | `a3_05`'te SABIT farkının kapsamı belirsiz | Komut yukarıda yazıldı (`a3_05b`) |
+| D-C7 | `test_p2c1_kosul_serisi.py:507-511`: H3'te kapının "onaylı → True" dalının çalıştığı iddia edilmiyor (şüpheli) | Kayıt; F2-K'de kurulum iddiası düşünülebilir |
+| D-C8 | (a) Listeleme yaşı her dönem başında sıfırlanır ve en az 30 gün, birincil ufuklardan büyük: S9'un "bütün dönemler" kısmı gerçek veride pratikte etkisiz. (b) Karar "aynı coin" diyor, kod sembol adını kullanıyor; adlandırma zincirinin eski sembolünün olayları K1'e girmiyor | Rev.16 metnine (gündem madde 8): "coin" sembol mü, varlık anahtarı mı |
+| D-C9 | Tasarım §3.2'deki "betikteki kopya kalkar" uygulanmadı: `esitlik_dizi.py` dönemleri `esitlik_kapi._donemler`'den (grup süzgeçsiz), F2 yolu `pozisyon.donem_numaralari`'ndan alıyor. Kayıtta gerekçe yok | Kayıt. Koşu sıfır hatayla geçti; iki listenin aynılığı ayrıca sınanmadı |
+
+#### §14.51 F2 gereksinimlerinin durumu
+
+- **Kapandı:**
+  - **8'in P2c kısmı:** dizi kuralları sıralı yürür ve serileri okur; akış iki aşamalı (olay kümesi, sonra K1/K2 adaylığı); `k2_bitleri` örneklemede kullanılır; gerçek veri dizi eşitliği bar başına, olay sayısı yazılmadan, 0 uyuşmayan; H1 olay rolü gerçek pump çapalarıyla (G18). **8'in P2d kısmı açık.**
+  - **10:** dizi `zamanlar`'ı `hipotez_izgarasi_barlari` ile tam eşitlikle denetliyor (D-C2); ızgaranın dilimi ya da kaydırılmışı reddediliyor.
+- **Açık:** 8'in P2d kısmı, 1–7, 9, 12, 14 (13 §16.1'de kapandı).
+
+#### F3 gereksinimlerinden bu turda kapananlar
+
+- **A1 (§16.2): kapandı.** Dizinin referansla çağrılması kaynağın kimliğinin kodda doğrulanmasıyla yapılıyor (`data/referans_kaynagi.py`; modül, dosya SHA256'sı `933983b5…`, derlenmiş kod nesneleri). Bugün yalnızca KESIF'te; F3 bu modülü ve `pozisyon.py`'yi açar (S2).
+- **D-C1 (P2c-1): koşullu kapandı.** Yürüyüş kesiti SHA testle sabit ve P2c-2 boyunca değişmedi; `dizi.py`'nin girdi denetimi F2-R'den önce son hâlini aldı. F3'e taşınması S3'ün tam dosya SHA'larıyla olur. **Koşul (D-B1 (P2c-2)):** Rev.16'da gölge birimi bar başına iz seçilirse izin küme kuralı F2-R'den önce `dizi.py` dışına taşınmalıdır; aksi hâlde `dizi.py` F3'te değişir ve bu madde yeniden açılır.
+
+#### Yeni gereksinimler
+
+- **F2-K:**
+  - `k1_adaylari` performansı (araştırma tarafının kararı, yukarıda): `ornekleme.py` F2-R'de SHA ile sabitlenmeden önce gerçek ölçekte maliyet (yalnızca toplam süre); gerekirse seri hâle getirme ve eski yolla sentetik ve gerçek veride eşitlik. Kural değişmez.
+  - F2 koşucusu K2 için yalnızca bit yolunu kullanır (S7; tarama).
+  - S-P2c1-2 ve S-P2c1-4'ün önerileri F2-R'den önce karara bağlanır (kararlar D). S-P2c1-4 bu turda D-C2'nin yan etkisiyle kapandı; `dizi.py`'de ayrıca `type(sembol) is str` denetimi yok.
+  - D-C1 (P2c-2): tarama `events/`/`study/` içinden `esitlik_*` içe aktarımını, `_referans_modulu`'nü ve onay alanlarının doğrudan okunmasını kapsar.
+  - D-C2 (P2c-2): D-B7 (F2-0) (b) `ornekleme._olay_listesi`'nin pytest dikişini de kapsar.
+  - D-B1 (P2c-2): gölge birimi kararına göre izin küme kuralının `dizi.py` dışına taşınması.
+  - Sızıntı testçisinin notu: `K2BitDizisi.bit` ve `KumeOlaylari.barin` kesin zaman eşitliği, `ornekle`/`k2_adaylari` toleranslı karşılaştırma kullanır; koşucu `olay.zaman` verir.
+- **P2d:** S8: imzalı nesneler (`Olay`, `SembolOlaylari`, `K2BitDizisi`, kaynaklar) süreç sınırını geçemez; taşıma ya da alt süreçte yeniden kurma ve doğrulama P2d'de tasarlanır, imza atlatılmaz.
+- **F3:**
+  - S2: `onay_dogrula` onay kümesinde yalnızca referans imzasını kabul eder; kapı imzası onay kümesinde getiri tarafına giremez (D-B3 (P2c-1)'in kod karşılığı).
+  - `K2BitDizisi`'nin referanstan kurulan eşdeğeri (tasarım §3.5).
+  - D-C5 (P2c-2): `k2_aday_pozisyonu`, `onay_dogrula` ve `olay_kumesi` için referans yolu.
+  - S3: `dizi.py`, `ornekleme.py`, `istatistik.py`'nin tam dosya SHA'ları F2-R commit'inde teste ve RESULTS'a yazılır; F3 aynı değerleri ister.
+
+#### F2-R öncesi kilit oturumu gündemine eklenenler
+
+§16.1'deki 1–5'e ve §16.2'deki 6–7'ye ek (kararlar E):
+
+- **Madde 6'nın kapsamı genişler (Rev.16, gölge denetimi):** tasarım §7'deki yedi soru: birim (bar başına iz), zincirleme ayrışmanın sayımı, farklı olay kümeleri, seri yolun durması, K2 adaylık bitleri, kod sabitliği (S3). Gölge biriminin kararı D-B1 (P2c-2) yüzünden F2-R'den önce verilmelidir. S3 listesine `pencere.py`'nin girip girmeyeceği (D-C3 (P2c-2)).
+- **Madde 7 (CLAUDE.md):** tasarım §6'daki yedi ifade (§5 "Tek seri kapı" iki cümlesi ve "Sinyal ızgarası"; §7 `dizi.py`, `ornekleme.py`, `_skaler_referans.py` satırları ve eşitlik betikleri satırı); ayrıca §7 dizin ağacında `referans_kaynagi.py`, `olay_kumesi.py` ve `esitlik_dizi.py` satırları.
+- **8. Rev.16 — K1'in olay kapsamı:** S9 kararı; D-C8 (P2c-2)'nin iki noktası (dönemler arası dışlamanın listeleme yaşı yüzünden pratikte etkisiz olması; "coin"in sembol mü, varlık anahtarı mı olduğu). Metni araştırma tarafı yazar.
+
+**Commit'ler (P2c-2):** `96a6000`, `2c4c63e`, `00527db`, `7b5df02`, `e0cc0e6` (kırmızı ara commit), `2093697` (düzeltme), `a12b37b` (kırmızı ara commit), `f6f33a9`, `3e6d20d` (düzeltme), `bfe466c` (eşitlik commit'i), `13d1b72` (eşitlik CSV'leri); bu kayıt.
+
+P2c-2 kapandı; P2c bitti. Sıradaki tur P2d'dir (`plan_f2.md`).
+
 ## Değişiklik kaydı
 
 - 2026-09-19: §14.5'teki **değer düzeyindeki analiz** çıkarıldı; **işaret sayımı (18/5)
